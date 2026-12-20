@@ -1,7 +1,7 @@
 {
   "type": "log_tape",
   "title": "64 位平台 Cell、RefCell 与守卫内存布局剖面",
-  "subtitle": "repr(transparent) 保持 0 B 税，RefCell 的 8 B isize 会让小字节载荷暴涨 16 倍",
+  "subtitle": "repr(transparent) 保持 0 B 税，RefCell 的 8 B isize 会让小字节载荷放大至 16 倍",
   "badge": "布局剖面",
   "panels": [
     {

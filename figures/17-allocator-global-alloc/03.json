@@ -1,6 +1,6 @@
 {
   "type": "spacetime",
-  "title": "#[global_allocator] 符号链接路径：从 Box::new 到 OS 堆",
+  "title": "global_allocator 符号链接路径：从 Box::new 到 OS 堆",
   "subtitle": "Rust 1.91.1 编译期按是否声明全局分配器分叉出直连与 __rdl_* 尾调用两条链",
   "badge": "链接时序",
   "width": 1120,

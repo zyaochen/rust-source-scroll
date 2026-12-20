@@ -9,11 +9,11 @@
     {"id": "dep", "label": "普通库 crate", "role": "支持流水线", "tone": "green", "icon": "server"},
     {"id": "syn", "label": "proc-macro2/syn", "role": "宿主机 dylib 链", "tone": "amber", "icon": "clock"},
     {"id": "app", "label": "业务 crate", "role": "下游消费者", "tone": "blue", "icon": "crown"},
-    {"id": "ra", "label": "rust-analyzer", "role": "Salsa + proc-macro-srv", "tone": "purple", "icon": "server"}
+    {"id": "ra", "label": "rust-analyzer", "role": "Salsa + macro-srv", "tone": "purple", "icon": "server"}
   ],
   "events": [
     {"node": "dep", "t": 1.2, "kind": "dot", "label": "输出 .rmeta 即放行下游", "tone": "green"},
-    {"node": "syn", "t": 1.0, "t2": 5.8, "kind": "gc_pause", "label": "必须完成全量 LLVM Codegen + 链接 dylib", "pos": "above", "tone": "amber"},
+    {"node": "syn", "t": 1.0, "t2": 5.8, "kind": "gc_pause", "label": "需完成全量 LLVM Codegen + 链接 dylib", "pos": "above", "tone": "amber"},
     {"node": "app", "t": 1.2, "t2": 5.8, "kind": "gc_pause", "label": "CPU 空洞：等待过程宏 dylib（cargo check 亦然）", "pos": "above", "tone": "red"},
     {"node": "ra", "t": 8.4, "kind": "crash", "label": "坏宏 segfault 仅杀子进程，IDE 重启恢复", "tone": "purple"}
   ],

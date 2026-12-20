@@ -9,7 +9,7 @@
     {"id": "rustc", "label": "rustc_expand", "role": "Server 端", "tone": "blue", "icon": "server"},
     {"id": "bridge", "label": "proc_macro::bridge", "role": "40 B C-ABI RPC", "tone": "purple", "icon": "clock"},
     {"id": "dylib", "label": "proc-macro dylib", "role": "Client 端 (TLS)", "tone": "green", "icon": "crown"},
-    {"id": "synq", "label": "proc-macro2/syn/quote", "role": "解析与准引用", "tone": "teal", "icon": "server"}
+    {"id": "synq", "label": "pm2 / syn / quote", "role": "解析与准引用", "tone": "teal", "icon": "server"}
   ],
   "events": [
     {"node": "bridge", "t": 1.4, "kind": "dot", "label": "建 BridgeConfig + 句柄表", "tone": "purple"},
