@@ -315,7 +315,7 @@ self.set_ctrl(index, ctrl);
 - **时间与症状**：2024 年 10 月 11 日报告、12 月 4 日发布的 `RUSTSEC-2024-0402`（`GHSA-wwq9-3cpr-mm53`）披露 `hashbrown = 0.15.0` 的 `HashMap::borsh_serialize` 产生非规范编码 [[23]](https://rustsec.org/advisories/RUSTSEC-2024-0402.html)。另一通告 `RUSTSEC-2026-0234`（2026 年 8 月 4 日）披露零拷贝库 `rkyv < 0.8.17` 校验 `ArchivedHashTable` 不足，安全 API `rkyv::access` / `from_bytes` 即可触发标量或 SIMD 越界读或崩溃 [[24]](https://rustsec.org/advisories/RUSTSEC-2026-0234.html)。
 - **根因**：Borsh 规范要求 `HashMap` 按键排序编码以保等价对象字节唯一，而 `hashbrown 0.15.0` 直接按桶迭代序写出且一并序列化了 hasher、解码端亦不校验有序性，导致同内容表在不同节点或插入序下产出不同摘要，可引发共识分叉 [[23]](https://rustsec.org/advisories/RUSTSEC-2024-0402.html)。`rkyv` 则因未核验占桶数与表声明长度一致，放过畸形归档令 SIMD 控制组探测越过缓冲区边界 [[24]](https://rustsec.org/advisories/RUSTSEC-2026-0234.html)。
 - **处置**：`hashbrown 0.15.0` 被紧急撤回，2024 年 11 月 3 日 `0.15.1` 移除 `borsh` 特性（改用 `borsh` crate 自身实现） [[11]](https://github.com/rust-lang/hashbrown/blob/v0.15.5/CHANGELOG.md)；`rkyv 0.8.17` 补齐范围与占桶总数校验。
-- **遗留与教训**：签名、摘要与共识编码严禁直接消费 `HashMap` 迭代序（开启 `clippy::iter_over_hash_type`）；零拷贝哈希表校验须把元数据不变量视为内存安全边界。
+- **遗留与教训**：签名、摘要与共识编码不可直接消费 `HashMap` 迭代序（开启 `clippy::iter_over_hash_type`）；零拷贝哈希表校验须把元数据不变量视为内存安全边界。
 
 ### 5.4 【示意】高频增删会话表墓碑震荡与公网误换 `FxHashMap` 碰撞推演
 
