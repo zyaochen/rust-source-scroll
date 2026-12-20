@@ -1,0 +1,70 @@
+{
+  "type": "log_tape",
+  "title": "std::sync::mpmc 三种通道物理内存布局剖面",
+  "subtitle": "Rust 1.67 起 mpsc 包装 mpmc：Zero 走栈上 Packet，Array 走 Vyukov 环形槽，List 走 31 槽块链表",
+  "badge": "通道剖面",
+  "width": 1160,
+  "panels": [
+    {
+      "label": "(a) Array 有界环（sync_channel(cap>0)）与 Zero 交接（cap=0）",
+      "replicas": [
+        {
+          "label": "Array 环形槽",
+          "role": "256 B 填充头",
+          "icon": "crown",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 128, "cmd": "head 128B", "state": "committed"},
+            {"idx": 2, "term": 128, "cmd": "tail 128B", "state": "committed"},
+            {"idx": 3, "term": 16, "cmd": "stamp+msg", "state": "committed"},
+            {"idx": 4, "term": 16, "cmd": "Slot[cap]", "state": "pending"}
+          ]
+        },
+        {
+          "label": "Zero 交接",
+          "role": "cap=0 栈包",
+          "icon": "server",
+          "tone": "teal",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "Mutex 匹配", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "栈上 Packet", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "Array 用 mark_bit=(cap+1).next_power_of_two() 与 one_lap=2*mark_bit 编码断连位与圈数（mpmc/array.rs @1.91.1）"
+    },
+    {
+      "label": "(b) List 无界块链表（channel()）与 1.87 修复的 head.block 原子 swap",
+      "replicas": [
+        {
+          "label": "Block<T>",
+          "role": "31 槽链表块",
+          "icon": "server",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 8, "cmd": "next 8B", "state": "committed"},
+            {"idx": 2, "term": 31, "cmd": "31x Slot", "state": "committed"},
+            {"idx": 3, "term": 504, "cmd": "u64:504B", "state": "committed"},
+            {"idx": 4, "term": 2240, "cmd": "64B:2240B", "state": "committed"}
+          ]
+        },
+        {
+          "label": "1.78–1.86 缺陷",
+          "role": "RUSTSEC-0024",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "load 未置空", "state": "conflict"},
+            {"idx": 2, "term": 2, "cmd": "Drop 二次释放", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "Rust 1.87 (PR #139553) 将 discard_all_messages 两处读取统一改为 head.block.swap(null, AcqRel)"
+    }
+  ],
+  "note": "RS-13 第 4 章：std::sync::mpmc 三种通道内部布局与双释放根因。"
+}

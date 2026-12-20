@@ -1,0 +1,32 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "Send 与 Sync 的编译期边界与自动穿透规则",
+  "subtitle": "T: Sync 当且仅当 &T: Send；Mutex 凭 T: Send 补齐 Sync，RwLock 需 T: Send + Sync",
+  "badge": "类型边界",
+  "body_height": 470,
+  "nodes": [
+    {"id": "prim", "label": "i32 / String", "tag": "Send + Sync", "angle": -90, "tone": "green", "icon": "server"},
+    {"id": "cell", "label": "Cell / RefCell", "tag": "Send + !Sync", "angle": -18, "tone": "amber", "icon": "clock"},
+    {"id": "mutex", "label": "Mutex<Cell>", "tag": "Send + Sync", "angle": 54, "tone": "blue", "icon": "crown"},
+    {"id": "guard", "label": "MutexGuard", "tag": "!Send + Sync", "angle": 126, "tone": "purple", "icon": "server"},
+    {"id": "rc", "label": "Rc / *mut T", "tag": "!Send + !Sync", "angle": 198, "tone": "red", "icon": "crash"}
+  ],
+  "groups": [
+    {"label": "可跨线程转移 (Send)", "members": ["prim", "cell", "mutex"], "tone": "blue"},
+    {"label": "可跨线程共享 &T (Sync)", "members": ["prim", "mutex", "guard"], "tone": "green"}
+  ],
+  "edges": [
+    {"from": "cell", "to": "mutex", "label": "Mutex 封装补 Sync", "tone": "blue", "curve": 16},
+    {"from": "mutex", "to": "guard", "label": "lock() 产 !Send", "tone": "purple", "curve": 16},
+    {"from": "rc", "to": "mutex", "label": "T: !Send 阻断", "tone": "red", "dashed": true, "curve": -18}
+  ],
+  "side_notes": [
+    {
+      "title": "三条硬规则",
+      "text": "1) *const/*mut 与 Rc 均 !Send + !Sync；2) UnsafeCell 为 !Sync；3) Mutex<T> 仅需 T: Send 即 Sync，而 RwLock<T> 需 T: Send + Sync。来源：core/src/marker.rs @1.91.1。",
+      "tone": "blue"
+    }
+  ],
+  "note": "RS-13 第 1 章：Send 与 Sync 集合关系与包装容器穿透规则。"
+}

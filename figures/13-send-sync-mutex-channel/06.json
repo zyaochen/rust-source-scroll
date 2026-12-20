@@ -1,0 +1,69 @@
+{
+  "type": "log_tape",
+  "title": "futex RwLock 32 位位段与写者优先状态剖面",
+  "subtitle": "sys/sync/rwlock/futex.rs 用 state (u32) + writer_notify (u32) 实现写者优先，写等待位一亮即拦新读者",
+  "badge": "位段剖面",
+  "width": 1160,
+  "panels": [
+    {
+      "label": "(a) 32 位 state 与 writer_notify 字段划分（Rust 1.91.1 Linux）",
+      "replicas": [
+        {
+          "label": "state (u32)",
+          "role": "4 B Futex",
+          "icon": "crown",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 31, "cmd": "W_WAIT", "state": "conflict"},
+            {"idx": 2, "term": 30, "cmd": "R_WAIT", "state": "pending"},
+            {"idx": 3, "term": 29, "cmd": "0=空 / N读", "state": "committed"},
+            {"idx": 4, "term": 0, "cmd": "0x3FFFFFFF=写", "state": "committed"}
+          ]
+        },
+        {
+          "label": "writer_notify",
+          "role": "4 B Futex",
+          "icon": "server",
+          "tone": "teal",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "seq++ 唤醒", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "隔离读者群", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "MAX_READERS = 1,073,741,822 (0x3FFF_FFFE)；WRITE_LOCKED = 0x3FFF_FFFF；RwLock<()> 总计 12 B"
+    },
+    {
+      "label": "(b) 递归读锁在写者排队时触发死锁的状态演进",
+      "replicas": [
+        {
+          "label": "T1 (Reader)",
+          "role": "持 r1 求 r2",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "r1: cnt=1", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "W_WAIT=1", "state": "pending"},
+            {"idx": 3, "term": 3, "cmd": "r2 被拦截", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "T2 (Writer)",
+          "role": "等 cnt 归零",
+          "icon": "clock",
+          "tone": "red",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 2, "cmd": "置 bit31", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "等 T1 放 r1", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "T1 持 r1 等 r2，T2 置 WRITERS_WAITING 挡住 r2 又等 r1 释放，形成环路死锁（Snoyman 2024）"
+    }
+  ],
+  "note": "RS-13 第 3 章：Linux futex RwLock 位段结构与写者优先递归读死锁。"
+}

@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "Rust 并发原语选型三问：先定域再定锁与背压",
+  "subtitle": "按异步边界、栈借用范围与消息/共享模式逐层收敛，阻断单锁死锁、递归读锁死锁与无界 OOM",
+  "badge": "选型决策",
+  "width": 1140,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "临界区或等待点是否跨越 .await 或 block_on？"},
+    {"id": "o_tokio", "kind": "recommend", "label": "tokio::sync::Mutex / 有界 tokio::sync::mpsc", "detail": "挂起让出 Worker，消除 Turso 2024 单锁运行时死锁", "tone": "purple"},
+    {"id": "q2", "kind": "question", "label": "仅需临时扇出借用栈数据且立即汇合？"},
+    {"id": "o_scope", "kind": "recommend", "label": "std::thread::scope (Rust 1.63+)", "detail": "免 Arc 堆分配与原子引用计数（64 线程×4 对象省 384 次 RMW）", "tone": "green"},
+    {"id": "q3", "kind": "question", "label": "任务间以消息传递解耦，还是共享状态互斥？"},
+    {"id": "o_chan", "kind": "recommend", "label": "有界通道 sync_channel(cap) / crossbeam / flume", "detail": "显式设定容量施加背压，跨线程多收选 crossbeam(>=0.5.15) 或 flume", "tone": "teal"},
+    {"id": "o_lock", "kind": "recommend", "label": "短临界区选 std::sync::Mutex；长读多写少选 RwLock", "detail": "Linux 仅 8 B 零堆分配；读占比高且临界区长于缓存乒乓阈值再选 RwLock", "tone": "blue"},
+    {"id": "warn", "kind": "antipattern", "label": "三类高危反模式", "detail": "1) 无界 channel() 缺背压（50k/s×1 KiB 停滞 30 s 涨 1,476.7 MiB）；2) 同线程递归 RwLock::read；3) 缺边界手写 unsafe impl Send/Sync", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_tokio", "label": "是（异步边界）", "tone": "purple"},
+    {"from": "q1", "to": "q2", "label": "否（纯同步临界区）", "tone": "blue"},
+    {"from": "q2", "to": "o_scope", "label": "是（栈借用扇出）", "tone": "green"},
+    {"from": "q2", "to": "q3", "label": "否（长生命周期共享）", "tone": "blue"},
+    {"from": "q3", "to": "o_chan", "label": "消息管道", "tone": "teal"},
+    {"from": "q3", "to": "o_lock", "label": "共享状态", "tone": "blue"},
+    {"from": "o_chan", "to": "warn", "label": "越界警示", "tone": "red"}
+  ],
+  "note": "RS-13 第 5 章：Rust 并发原语选型决策树与三类高频事故反模式（来源：calc/13.py）。"
+}

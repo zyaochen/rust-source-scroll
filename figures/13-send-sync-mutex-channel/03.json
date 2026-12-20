@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "thread::scope 用闭包屏障取代析构防悬垂",
+  "subtitle": "对比 Rust 1.0 前 JoinGuard 泄漏悬垂与 Rust 1.63 起 thread::scope 强制 park 汇合",
+  "badge": "时序对比",
+  "width": 1080,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "main", "label": "主线程栈帧", "role": "持有局部变量 'env", "tone": "blue", "icon": "crown"},
+    {"id": "scope", "label": "thread::scope", "role": "ScopeData 计数器", "tone": "green", "icon": "clock"},
+    {"id": "w1", "label": "Scoped 线程", "role": "借用 &'env [u64]", "tone": "teal", "icon": "server"},
+    {"id": "old", "label": "旧 JoinGuard", "role": "2015 #24292 反例", "tone": "red", "icon": "crash"}
+  ],
+  "events": [
+    {"node": "scope", "t": 5.2, "t2": 7.6, "kind": "gc_pause", "label": "park 等 num_running==0", "pos": "above", "tone": "green"},
+    {"node": "old", "t": 4.2, "kind": "dot", "label": "Rc 环漏掉 Drop", "tone": "red"},
+    {"node": "old", "t": 8.8, "kind": "crash", "label": "栈销毁后 UAF", "tone": "red"}
+  ],
+  "messages": [
+    {"from": "main", "to": "scope", "t1": 0.8, "t2": 1.8, "label": "scope(|s| ...)", "mono": true, "tone": "blue"},
+    {"from": "scope", "to": "w1", "t1": 2.2, "t2": 3.4, "label": "spawn(&data) +1", "mono": true, "tone": "teal"},
+    {"from": "w1", "to": "scope", "t1": 6.6, "t2": 7.5, "label": "fetch_sub(1) unpark", "mono": true, "tone": "green"},
+    {"from": "scope", "to": "main", "t1": 8.0, "t2": 9.0, "label": "安全返回，释放 'env", "tone": "blue"},
+    {"from": "main", "to": "old", "t1": 2.0, "t2": 3.2, "label": "旧 thread::scoped", "mono": true, "tone": "red", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "scope", "t": 5.8, "text": "即使 mem::forget(ScopedJoinHandle)，scope 返回前仍强制等待全部子线程结束（std/src/thread/scoped.rs @1.91.1）。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "RS-13 第 1 章：std::thread::scope 闭包屏障与 #24292 Leakpocalypse 时序对比。"
+}

@@ -1,0 +1,73 @@
+{
+  "type": "matrix_diff",
+  "title": "Rust 主流锁与通道横向对照：布局、公平与适用域",
+  "subtitle": "围绕内存体积、毒化语义、异步兼容与多消费者能力，对比标准库与三方核心 crate",
+  "badge": "横向对照",
+  "width": 1140,
+  "name_col_width": 196,
+  "name_col_title": "并发原语",
+  "columns": ["体积与底层实现", "毒化 / 公平语义", "Send/Sync 与异步约束", "主力适用场景"],
+  "rows": [
+    {
+      "name": "std::sync::Mutex",
+      "subtitle": "Rust 1.91 Linux",
+      "badge": "零依赖首选",
+      "tone": "blue",
+      "cells": [
+        "8 B (Mutex<()>)，4 B futex + 1 B poison，零堆分配",
+        "默认毒化，1.77 可 clear_poison；非严格公平",
+        "Guard !Send；禁止跨 .await 持有",
+        "通用短临界区，macOS 下仍走 OnceBox(64 B 堆)"
+      ]
+    },
+    {
+      "name": "parking_lot::Mutex",
+      "subtitle": "三方同步锁",
+      "badge": "1 B 极简",
+      "tone": "green",
+      "cells": [
+        "1 B 状态字 + 全局哈希停泊表，全平台零堆分配",
+        "无毒化开销；支持 eventual fairness 与死锁检测",
+        "默认 Guard !Send（send_guard 特性可开）",
+        "百万级锁实例省内存、需要死锁检测或 macOS 提速"
+      ]
+    },
+    {
+      "name": "tokio::sync::Mutex",
+      "subtitle": "异步互斥锁",
+      "badge": "跨 await",
+      "tone": "purple",
+      "cells": [
+        "内含异步信号量等待队列，单次操作重于 OS 锁",
+        "无毒化；FIFO 公平排队，释放时唤醒队首任务",
+        "OwnedGuard / Guard 均 Send，可安全跨 .await",
+        "临界区内存在异步 I/O 或混用 spawn_blocking"
+      ]
+    },
+    {
+      "name": "std::sync::mpsc",
+      "subtitle": "1.67 起 mpmc 底座",
+      "badge": "多发单收",
+      "tone": "teal",
+      "cells": [
+        "Zero 栈包 / Array 环(256 B 头) / List(31 槽块)",
+        "1.72 起 Sender: Sync；Receiver 仍 !Sync 且不可 Clone",
+        "纯阻塞同步 API，无 select 宏",
+        "零依赖同步线程管道，优先用 sync_channel(cap)"
+      ]
+    },
+    {
+      "name": "crossbeam / flume",
+      "subtitle": "三方 MPMC 通道",
+      "badge": "多发多收",
+      "tone": "amber",
+      "cells": [
+        "crossbeam 同源 mpmc；flume 零 unsafe 队列实现",
+        "均支持 MPMC；crossbeam 需 >=0.5.15 防双释放",
+        "crossbeam 供同步 select!；flume 同步异步双通",
+        "多消费者工作窃取池、多通道 select 或 sync/async 桥"
+      ]
+    }
+  ],
+  "note": "RS-13 第 4 章：Rust 主流同步锁与通道横向对比矩阵（来源：Rust 1.91.1 源码与各 crate 文档）。"
+}

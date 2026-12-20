@@ -1,0 +1,61 @@
+{
+  "type": "evolution_chain",
+  "title": "Rust 同步四代演进：从堆锁迁至 futex 与 mpmc",
+  "subtitle": "Rust 1.0 至 1.91 围绕去除堆分配、补齐作用域线程与替换通道底座持续迭代",
+  "badge": "演进链",
+  "cols": 4,
+  "steps": [
+    {
+      "era": "Rust 1.0 (2015)",
+      "title": "pthread 堆锁 + 早期 mpsc",
+      "problem": "thread::scoped 因 Rc 环漏析构致 UAF，发布前撤回",
+      "breakthrough": "Send/Sync auto trait + Mutex 毒化 + mpsc 进 std",
+      "new_pain": "Linux Mutex 需 40 B pthread + Box 堆分配，不可 const",
+      "tone": "slate"
+    },
+    {
+      "era": "Rust 1.62–1.63 (2022)",
+      "title": "内联 futex 锁 + scope 线程",
+      "problem": "每把锁多一次堆分配，且 spawn 强绑 'static 逼出 Arc",
+      "breakthrough": "Linux Mutex 缩至 5 B 状态零堆分配，thread::scope 落地",
+      "new_pain": "老 mpsc 遗留性能瓶颈与多处并发缺陷",
+      "tone": "blue"
+    },
+    {
+      "era": "Rust 1.67–1.77 (2023–2024)",
+      "title": "crossbeam 底座 + 毒化可恢复",
+      "problem": "mpsc Sender 不可 Sync，毒化后无法标记恢复",
+      "breakthrough": "1.67 换 mpmc 底座，1.72 Sender:Sync，1.77 clear_poison",
+      "new_pain": "1.78–1.86 list 通道引入双释放竞态（1.87 修复）",
+      "tone": "amber"
+    },
+    {
+      "era": "Rust 1.87–1.91 (2025)",
+      "title": "修复双释放与 Nightly 新原语",
+      "problem": "跨线程毒化开销与多消费者场景仍缺原生接口",
+      "breakthrough": "1.87 修 head.block 原子 swap；1.91 推进 nonpoison 与 mpmc",
+      "new_pain": "nonpoison / mpmc / downgrade 仍处 Nightly 门控",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "同步热路径路线",
+      "detail": "短临界区优先内联 futex Mutex 或 parking_lot，配合 thread::scope 去 Arc",
+      "tone": "teal"
+    },
+    {
+      "title": "异步运行时路线",
+      "detail": "跨 await 临界区用 tokio::sync 锁与有界通道，避免阻塞工作线程",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "版本基线",
+      "text": "来源：Rust 1.62/1.63/1.67/1.72/1.77/1.87 官方博客与 Rust 1.91.1 std 源码。",
+      "tone": "amber"
+    }
+  ],
+  "note": "RS-13 导读演进链：Rust 1.0 至 1.91.1 同步原语四代演进。"
+}

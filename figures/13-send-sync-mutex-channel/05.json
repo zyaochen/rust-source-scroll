@@ -1,0 +1,29 @@
+{
+  "type": "spacetime",
+  "title": "单把同步 Mutex 跨 block_on 锁死异步运行时",
+  "subtitle": "Turso 2024 公开事故复现：blocking 线程持 std::sync::Mutex 调 block_on，反被异步任务占满工作池",
+  "badge": "死锁时序",
+  "width": 1080,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "bt", "label": "spawn_blocking", "role": "持同步 MutexGuard", "tone": "amber", "icon": "crown"},
+    {"id": "mtx", "label": "std::sync::Mutex", "role": "OS futex 阻塞锁", "tone": "red", "icon": "clock"},
+    {"id": "wk", "label": "Tokio Worker 池", "role": "驱动定时器与异步任务", "tone": "blue", "icon": "server"},
+    {"id": "slp", "label": "sleepy_task()", "role": "需 Worker 驱动唤醒", "tone": "purple", "icon": "zzz"}
+  ],
+  "events": [
+    {"node": "bt", "t": 3.0, "t2": 9.2, "kind": "gc_pause", "label": "持有 MutexGuard 阻塞等 block_on", "pos": "above", "tone": "amber"},
+    {"node": "wk", "t": 5.0, "t2": 9.2, "kind": "gc_pause", "label": "Worker 全卡在 futex_wait", "pos": "above", "tone": "red"},
+    {"node": "slp", "t": 9.2, "kind": "crash", "label": "无 Worker 可唤醒 -> 永久死锁", "tone": "red"}
+  ],
+  "messages": [
+    {"from": "bt", "to": "mtx", "t1": 1.0, "t2": 2.2, "label": "lock() 成功", "mono": true, "tone": "amber"},
+    {"from": "bt", "to": "slp", "t1": 3.2, "t2": 4.4, "label": "Handle::block_on(sleepy)", "mono": true, "tone": "purple"},
+    {"from": "wk", "to": "mtx", "t1": 4.0, "t2": 5.0, "label": "async_task 调 lock() 阻塞 OS 线程", "tone": "red"},
+    {"from": "slp", "to": "wk", "t1": 6.4, "t2": 7.6, "label": "Timer 到期请求轮询（无人响应）", "tone": "purple", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "mtx", "t": 6.0, "text": "解法：换成 tokio::sync::Mutex（.lock().await + blocking_lock()），等待期让出 Worker；来源：Turso 2024-09 复盘。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "RS-13 第 2/5 章：单把 std::sync::Mutex 在 Tokio 中经 block_on 形成隐式 await 死锁。"
+}
