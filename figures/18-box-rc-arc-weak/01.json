@@ -25,7 +25,7 @@
       "era": "Rust 1.70–1.91.1",
       "title": "解包收口与静态空切片",
       "problem": "大对象初始化绕栈拷贝、空 Arc<[T]> 反复分配与自定义分配器缺口",
-      "breakthrough": "1.70 into_inner、1.76 unwrap_or_clone、1.82 new_uninit、1.91 静态空切片",
+      "breakthrough": "1.70 into_inner、1.76 unwrap_or_clone、1.80 静态空切片、1.82 new_uninit",
       "new_pain": "ThinBox (#92791) 与 allocator_api (#32838) 仍在 Nightly 演进",
       "tone": "blue"
     }
@@ -45,7 +45,7 @@
   "sticky_notes": [
     {
       "title": "核对口径",
-      "text": "1.65 多变体 niche 优化 + 1.76 UsizeNoHighBit 让 std Cow<str> 稳落 24 B，旧文章 32 B 结论已过时。",
+      "text": "1.65 多变体 niche 优化 + 1.76 RawVec 容量 niche（1.86 起复用 UsizeNoHighBit）让 std Cow<str> 稳落 24 B，旧文章 32 B 结论已过时。",
       "tone": "amber"
     }
   ],

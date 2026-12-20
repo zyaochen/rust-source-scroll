@@ -286,7 +286,7 @@ static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 - **时间与症状**：2020 年 2 月 4 日，Discord 工程师 Jesse Howarth 复盘核心热路径 Read States 迁移过程 [[24]](https://discord.com/blog/why-discord-is-switching-from-go-to-rust)。该服务跟踪数十亿条「用户×频道」已读与 `@mention` 原子计数，单台内存 LRU 缓存常驻数百万用户、数千万 Read States，每秒数十万次更新并由 Cassandra 持久化（淘汰立即写库，更新排期 30 s 写库）。Go 版本多数时间很快，却每隔约 2 分钟爆发一次高延迟与 CPU 尖刺。
 - **根因**：服务极少产生垃圾，动态调 `GOGC` 毫无效果。查源码确认 Go 无论堆增长多少，至少每 2 分钟强制 GC 一次，每次扫描整座数千万活跃对象的 LRU 缓存确认可达性。缩小并分片缓存虽压低 GC 尖刺，却因命中率下降穿透 Cassandra 抬高了 P99 尾延迟。
-- **处置**：团队改用 Rust 重写（升级 Tokio 0.2），将 LRU 从 `HashMap` 换为更省内存的 `BTreeMap` 并削减拷贝。缓存淘汰即在 `Drop` 中即时交分配器释放，周期尖刺彻底消失，CPU、内存与延迟全面胜出；单机缓存上限随后提至 800 万条 Read States，平均延迟入微秒级、最大 `@mention` 稳在毫秒级 [[24]](https://discord.com/blog/why-discord-is-switching-from-go-to-rust)（其后续 `Cow<'a, str>` 优化见 [RS-18](./18-box-rc-arc-weak.md)）。
+- **处置**：团队改用 Rust 重写（升级 Tokio 0.2），将 LRU 从 `HashMap` 换为更省内存的 `BTreeMap` 并削减拷贝。缓存淘汰即在 `Drop` 中即时交分配器释放，周期尖刺彻底消失，CPU、内存与延迟全面胜出；单机缓存上限随后提至 800 万条 Read States，平均延迟入微秒级、最大 `@mention` 稳在毫秒级 [[24]](https://discord.com/blog/why-discord-is-switching-from-go-to-rust)（其中「减少内存拷贝」优化及写时复制讨论见 [RS-18](./18-box-rc-arc-weak.md)）。
 - **遗留与教训**：千万级常驻活跃对象且严控尾延迟时，确定性析构优于追踪式 GC；代价是碎片控制不再由 GC 兜底，转由分配器与容器布局承担。
 
 ### 5.2 【公开事故】`musl` 默认分配器多核 `futex` 锁崩塌与 Firecracker 极小足迹反例（2025-02）

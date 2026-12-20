@@ -14,7 +14,7 @@
 
 - **Trait 对象以 16 B 胖指针和分段 vtable 承载动态分派，首条超特征实现零成本前缀复用**：`Rust 1.91.1` 的 `compiler/rustc_middle/src/ty/vtable.rs` 固定 3 槽 24 B 通用头（`drop_in_place`、`size`、`align`），`prepare_vtable_segments` 将首条直接超特征铺在前缀、其余超特征插 8 B `TraitVPtr` [[19]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_middle/src/ty/vtable.rs)[[20]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_trait_selection/src/traits/vtable.rs)。`Rust 1.86` 稳定 Trait Upcasting 后，4 层单继承（各 2 方法）vtable 占 88 B 且转型零指令，菱形继承增 1 个 `C-vptr` 占 96 B [[15]](https://blog.rust-lang.org/2025/04/03/Rust-1.86.0/)。
 - **Coherence 借 `SimplifiedType` 分桶裁剪组合爆炸，`blanket impl` 会将比对拉回线性**：固有实现同类型内按同名项 $`O(N^2)`$ 排查，trait 实现则将具体类型分桶入 `non_blanket_impls`，跨桶具体实现 0 次比对；每增 1 条 `blanket impl` 需扫描全部 $`N`$ 桶 [[3]](https://rustc-dev-guide.rust-lang.org/coherence.html)[[17]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_trait_selection/src/traits/coherence.rs)。在 $`N = 200`$ 时，分桶把无 blanket 的 19,900 对核验压至 0 对（-100.0%），加 5 条 blanket 后升至 1,010 对（-95.2%）。
-- **孤儿规则以 `InCrate::Local`/`Remote` 对偶运行，界定跨 Crate 实现权与 SemVer 边界**：`RFC 1023`（`Rust 1.0`）确立堂兄弟 Crate 隔离、负向推理边界与 `#[fundamental]` [[6]](https://smallcultfollowing.com/babysteps/blog/2015/01/14/little-orphan-impls/)[[7]](https://rust-lang.github.io/rfcs/1023-rebalancing-coherence.html)；`RFC 2451`（`Rust 1.41`）仅禁止首个本地类型前出现未覆盖（uncovered）泛型参数，放行 `impl<T> From<BetterVec<T>> for Vec<T>` [[10]](https://rust-lang.github.io/rfcs/2451-re-rebalancing-coherence.html)[[11]](https://blog.rust-lang.org/2020/01/30/Rust-1.41.0/)。按 `RFC 1105`，新增 blanket impl 或实现 fundamental trait 属主版本破坏性变更 [[8]](https://rust-lang.github.io/rfcs/1105-api-evolution.html)。
+- **孤儿规则以 `InCrate::Local`/`Remote` 对偶运行，界定跨 Crate 实现权与 SemVer 边界**：`RFC 1023`（`Rust 1.0`）确立堂兄弟 Crate 隔离、负向推理边界与 `#[fundamental]` [[6]](https://smallcultfollowing.com/babysteps/blog/2015/01/14/little-orphan-impls/)[[7]](https://rust-lang.github.io/rfcs/1023-rebalancing-coherence.html)；`RFC 2451`（`Rust 1.41`）仅禁止首个本地类型前出现未覆盖（uncovered）泛型参数，放行 `impl<T> From<BetterVec<T>> for Vec<T>` [[10]](https://rust-lang.github.io/rfcs/2451-re-rebalancing-coherence.html)[[11]](https://blog.rust-lang.org/2020/01/30/Rust-1.41.0/)。按 `RFC 1023` / `RFC 2451` 与 `RFC 1105`，新增 blanket impl 或为既有类型实现 fundamental trait 属主版本破坏性变更 [[7]](https://rust-lang.github.io/rfcs/1023-rebalancing-coherence.html)[[8]](https://rust-lang.github.io/rfcs/1105-api-evolution.html)。
 - **`#[fundamental]` 与投影孤儿漏洞倒逼标准库落地负向实现与双轨兼容**：2019 年 `rust-lang/rust#66544` 借 `&T`/`&mut T` 的 `#[fundamental]` 豁免在纯安全代码中击穿 `Pin`，最终以 `core` 的 `!DerefMut for &T` 与 `!Clone for &mut T` 封堵 [[23]](https://github.com/rust-lang/rust/issues/66544)[[21]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/ops/deref.rs)[[24]](https://doc.rust-lang.org/beta/unstable-book/language-features/negative-impls.html)。针对关联类型投影漏洞（`#99554`），`Rust 1.80` 落地 `Proper`/`Compat` 双模式并发出 `#124559` 警告以缓冲 `diesel` [[16]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_next_trait_solver/src/coherence.rs)[[25]](https://github.com/rust-lang/rust/issues/124559)。
 - **新 trait 求解器自 `Rust 1.84` 接管 coherence，但经历了循环挂起与增量回归治理**：2024 年 4 月 FCP 后团队先后解决递归 auto-trait 爆炸与 `nalgebra` 挂起，2025 年 1 月 9 日在 `Rust 1.84` 开启 `NextSolverConfig.coherence = true`，并于 21 天后发 `Rust 1.84.1` 修复增量重编译误报 overlapping impls 与编译变慢回归 [[12]](https://blog.rust-lang.org/inside-rust/2024/12/04/trait-system-refactor-initiative/)[[13]](https://blog.rust-lang.org/2025/01/09/Rust-1.84.0/)[[14]](https://blog.rust-lang.org/2025/01/30/Rust-1.84.1/)。
 
@@ -252,7 +252,7 @@ impl<T> dep::Convert<Local<T>, T> for Vec<T> {}
 
 ### 4.3 大型生产系统的 Trait 边界实践：Firefox Stylo 与 Cloudflare Pingora
 
-- **Firefox Quantum Stylo（Mozilla，2017）**：Mozilla 用约 85,000 行纯 Rust 替换 Firefox 原有约 160,000 行 C++ CSS 引擎（按 `calc/07.py` 复算精简 75,000 行即 -46.9%），借 `rayon` 工作窃取并行化 DOM 样式级联，在 Amazon 首页等真实负载带来 30% 页面加载提速 [[26]](https://blog.rust-lang.org/2017/11/14/Fearless-Concurrency-In-Firefox-Quantum/)。Stylo 通过核心 Crate 定义的静态 DOM trait 抽象同时对接 Servo（Rust DOM）与 Gecko（C++ DOM），配合 `Arc<T>` 跨线程共享不可变样式结构，在不支付虚表开销的前提下由编译器统一核验两套后端的并发与类型契约。
+- **Firefox Quantum Stylo（Mozilla，2017）**：Mozilla 用约 85,000 行纯 Rust 替换 Firefox 原有约 160,000 行 C++ CSS 引擎（按 `calc/07.py` 复算精简 75,000 行即 -46.9%），借 `rayon` 工作窃取并行化 DOM 样式级联，在 Amazon 首页等真实负载带来 30% 页面加载提速 [[26]](https://blog.rust-lang.org/2017/11/14/Fearless-Concurrency-In-Firefox-Quantum/)。Stylo 使用 `Arc<T>` 与 `Arc::make_mut()` 跨线程共享不可变样式结构体并按需写时复制，借 Rayon 作用域线程确保样式计算期间父节点只读、子节点并行无数据竞争。
 - **Pingora（Cloudflare，2024 开源）**：Cloudflare 开源其多线程可编程 HTTP 代理框架 Pingora，核心抽象是 `ProxyHttp` trait——任何本地业务结构体实现该 trait（最少提供 `upstream_peer` 方法）即可接入完整代理管线，将连接池与请求钩子固化在编译期 trait 边界上，同时天然顺应孤儿规则让下游按本地类型自由扩展状态 [[27]](https://blog.cloudflare.com/pingora-open-source/)。
 
 ---
@@ -288,7 +288,7 @@ impl<T> dep::Convert<Local<T>, T> for Vec<T> {}
 
 某微服务工作区由协议基础库 `wire-core 0.2.0`（含 `pub trait WireCodec` 与 4 条现有 blanket impl）和 12 个下游服务 Crate 组成（全工作区累计 200 个具体 DTO 实现 `WireCodec`，12 个服务各自为本地结构体手写了定制 `impl WireCodec for LocalDto` 并派生了 `serde::Serialize`）。上游在补丁版 `0.2.1` 中新增 `impl<T: Serialize> WireCodec for T`：
 
-1. 按 `RFC 1105` 与 `RFC 2451`，为既有 trait 新增 blanket impl 属主版本破坏性变更，补丁发版直接违背 SemVer 契约；
+1. 按 `RFC 1023` 与 `RFC 2451`，为既有 trait 新增 blanket impl 属主版本破坏性变更，补丁发版直接违背 SemVer 契约；
 2. 12 个下游服务执行 `cargo update` 拉入 `0.2.1` 后全部与本地定制 impl 统一冲突，爆发 `E0119`（编译中断率 100.0%）；
 3. 按 `calc/07.py` 对 `SimplifiedType` 分桶模型复算，$`N = 200`$ 个具体类型下 blanket impl 从 4 条增至 5 条，重叠核验配对从 806 对升至 1,010 对（+204 对，+25.3%）。
 
@@ -298,7 +298,7 @@ impl<T> dep::Convert<Local<T>, T> for Vec<T> {}
 
 ## 第 6 章 · Runbook：Coherence 排障、SemVer 门禁与 Trait 架构核查清单
 
-- [ ] **发布前拦截非主版本新增 Blanket Impl 与 Fundamental 实现**：公共库与工作区基础 Crate 发版前跑 SemVer 审计，检出次版本/补丁版本新增 blanket impl、移除负向实现或为既有类型实现 fundamental trait（阈值 = 0）即阻断发版，改为升主版本或改用 Newtype/derive。命令：`cargo semver-checks check-release`。机制：`RFC 1105` [[8]](https://rust-lang.github.io/rfcs/1105-api-evolution.html)、第 5.4 节推演。
+- [ ] **发布前拦截非主版本新增 Blanket Impl 与 Fundamental 实现**：公共库与工作区基础 Crate 发版前跑 SemVer 审计，检出次版本/补丁版本新增 blanket impl、移除负向实现或为既有类型实现 fundamental trait（阈值 = 0）即阻断发版，改为升主版本或改用 Newtype/derive。命令：`cargo semver-checks check-release`。机制：`RFC 1023` [[7]](https://rust-lang.github.io/rfcs/1023-rebalancing-coherence.html)、`RFC 1105` [[8]](https://rust-lang.github.io/rfcs/1105-api-evolution.html) 与第 5.4 节推演。
 - [ ] **CI 清零 `uncovered_param_in_projection` 未来不兼容警告**：构建阶段将该 lint 升格为 deny（告警阈值 = 0），防未来撤掉 `OrphanCheckMode::Compat` 时突发全仓编译失败。命令：`RUSTFLAGS="-D uncovered_param_in_projection" cargo check --workspace --all-targets && cargo report future-incompatibilities`。事故：`rust#99554` / `#124559` [[25]](https://github.com/rust-lang/rust/issues/124559)。
 - [ ] **升级 `rustc` 工具链双跑全量与增量重编译基线**：升级跨求解器版本（如 `Rust 1.84` 及以上）时在 CI 先跑干净全量构建，再改动热点文件跑增量构建；若增量误报 `E0119` 或增量耗时超干净构建 50.0%，锁已修点版本（如 `>= 1.84.1`）并清缓存。命令：`cargo clean && cargo check --workspace && touch src/lib.rs && cargo check --workspace`。事故：`Rust 1.84.1` 回归 [[14]](https://blog.rust-lang.org/2025/01/30/Rust-1.84.1/)。
 - [ ] **审计 `unsafe` 不变量是否隐式假定外部类型未实现某 Trait**：检索含 `Pin`、智能指针与 `Deref`/`Clone` 的 `unsafe` 代码，确认不依赖「`#[fundamental]` 指针绝无下游实现」的未经证明前提（无显式负向或封闭边界证明阈值 = 0）。命令：`rg -n "Pin::new_unchecked|DerefMut|#[fundamental]" src/`。事故：`Pin` `#66544` [[23]](https://github.com/rust-lang/rust/issues/66544)。
@@ -384,7 +384,7 @@ impl<T> dep::Convert<Local<T>, T> for Vec<T> {}
 
 [26] Manish Goregaokar (Rust Blog). Fearless Concurrency in Firefox Quantum (2017) [https://blog.rust-lang.org/2017/11/14/Fearless-Concurrency-In-Firefox-Quantum/](https://blog.rust-lang.org/2017/11/14/Fearless-Concurrency-In-Firefox-Quantum/)
 
-[27] Yuchen Wu & Andrew Hauck (Cloudflare). Open sourcing Pingora: our Rust framework for building programmable network services (2024) [https://blog.cloudflare.com/pingora-open-source/](https://blog.cloudflare.com/pingora-open-source/)
+[27] Yuchen Wu, Edward Wang & Andrew Hauck (Cloudflare). Open sourcing Pingora: our Rust framework for building programmable network services (2024) [https://blog.cloudflare.com/pingora-open-source/](https://blog.cloudflare.com/pingora-open-source/)
 
 ---
 

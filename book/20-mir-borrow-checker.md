@@ -1,6 +1,6 @@
 # RS-20｜编译器与规格｜MIR、borrow checker 与 Polonius
 
-> **一句话**：`rustc` 把百余种表面语法糖压进由 14 种语句、9 种终结符构成的 MIR 控制流图，在 `MirPhase` 六阶段单次移交流水线上以 MIR typeck、SCC 区域传播与三路数据流执行借用检查；而 Polonius（`-Zpolonius=next` / Polonius Alpha）将分析视角从「生命周期 = CFG 点集」翻转为「起源 = 贷款集合」，以树内稀疏局部约束图取代外置 Datalog，并与新一代 trait solver（`rustc_next_trait_solver`）汇流于 2026 年 Nightly 默认启用。
+> **一句话**：`rustc` 把百余种表面语法糖压进由 14 种语句、15 种终结符构成的 MIR 控制流图，在 `MirPhase` 六阶段单次移交流水线上以 MIR typeck、SCC 区域传播与三路数据流执行借用检查；而 Polonius（`-Zpolonius=next` / Polonius Alpha）将分析视角从「生命周期 = CFG 点集」翻转为「起源 = 贷款集合」，以树内稀疏局部约束图取代外置 Datalog，并与新一代 trait solver（`rustc_next_trait_solver`）汇流于 2026 年 Nightly 默认启用。
 >
 > 🎯 **这篇文档解决什么问题**：
 > - `HashMap::get_mut` 在 `Some` 分支返回引用、`None` 分支插入默认值时，两条路径物理上永不同时执行，NLL 却坚持报 `E0499`；
@@ -12,7 +12,7 @@
 
 ## 导读 · 先给结论
 
-- **MIR 是前端语义与代码生成之间的极简 CFG 枢纽**：2015 年经 RFC 1211 引入、2016 年落地 `rustc` [[1]](https://rust-lang.github.io/rfcs/1211-mir.html)[[2]](https://blog.rust-lang.org/2016/04/19/MIR/)。Rust 1.91.1 将 MIR 核心语法收敛为 50 个构造子——14 种 `StatementKind`、9 种 `TerminatorKind`、15 种 `Rvalue`、9 种 `ProjectionElem` 与 3 类 `BorrowKind`——经 `Built`、`Analysis`（2 阶段）与 `Runtime`（3 阶段）共 6 个 `MirPhase` 借 `Steal<Body>` 单次移交，在 `optimized_mir` 编排 43 槽 pass（debug 默认 `mir-opt-level=1`，release 默认 `mir-opt-level=2`） [[4]](https://rustc-dev-guide.rust-lang.org/mir/index.html)[[17]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_mir_transform/src/lib.rs)。
+- **MIR 是前端语义与代码生成之间的极简 CFG 枢纽**：2015 年经 RFC 1211 引入、2016 年落地 `rustc` [[1]](https://rust-lang.github.io/rfcs/1211-mir.html)[[2]](https://blog.rust-lang.org/2016/04/19/MIR/)。Rust 1.91.1 将 MIR 核心语法收敛为 56 个构造子——14 种 `StatementKind`、15 种 `TerminatorKind`、15 种 `Rvalue`、9 种 `ProjectionElem` 与 3 类 `BorrowKind`——经 `Built`、`Analysis`（2 阶段）与 `Runtime`（3 阶段）共 6 个 `MirPhase` 借 `Steal<Body>` 单次移交，在 `optimized_mir` 编排 43 槽 pass（debug 默认 `mir-opt-level=1`，release 默认 `mir-opt-level=2`） [[4]](https://rustc-dev-guide.rust-lang.org/mir/index.html)[[17]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_mir_transform/src/lib.rs)。
 - **`rustc_borrowck` 以四步求解并同时守护常规函数与 `const`/`static`**：`mir_borrowck` 在 `MirPhase::Analysis(Initial)` 将区域重编号为 `RegionVid`，经 SCC 缩点与拓扑单遍传播求解 NLL，再复合 `Borrows`、`MaybeUninitializedPlaces`、`EverInitializedPlaces` 三路不动点数据流报错 [[6]](https://rustc-dev-guide.rust-lang.org/borrow-check.html)[[7]](https://rustc-dev-guide.rust-lang.org/borrow-check/region-inference.html)。`const`/`static` 经 `mir_const_qualif` 与 `mir_borrowck` 双重核验后分叉入 `mir_for_ctfe`，跳过全部 MIR 优化 [[8]](https://rustc-dev-guide.rust-lang.org/const-eval.html)。
 - **NLL 天花板在流不敏感，在 Problem Case #3 中把活跃面放大 37.5%**：RFC 2094 的 `OutlivesConstraint` 在 SCC 传播阶段丢失 CFG 位置 [[3]](https://rust-lang.github.io/rfcs/2094-nll.html)。在 8 节点 `get_default` 控制流图中，`Some` 分支的 `'1: 'r` 污染全部 8 点（100.0%），使 `None` 分支 3 点误判活跃触发 `E0499`；Polonius 仅令贷款活于 `Some` 路径 5/8 点（62.5%），`None` 分支 0 点 [[13]](https://blog.rust-lang.org/inside-rust/2023/10/06/polonius-update/)。
 - **Polonius 经两代重构，于 2026 年 8 月在 Nightly 默认开启 Alpha**：2018 年原型（Rust 1.91.1 `-Zpolonius=legacy`）向 Datafrog 导出 18 张 `.facts` 表，逐点子集闭包上界 $`O(|P| \cdot |O|^2)`$，1,200 点函数可达 308.99 MiB（约 309.0 MiB） [[10]](https://smallcultfollowing.com/babysteps/blog/2018/04/27/an-alias-based-formulation-of-the-borrow-checker/)[[15]](https://blog.rust-lang.org/2026/08/04/enabling-polonius-alpha-on-nightly/)。2023 年改道树内实现（`-Zpolonius=next`），以 `LocalizedNode` 与 `logical_edges` 虚拟化全点约束，将物理边数压缩 23.5×–1,562.5×，2026 年 8 月 4 日以 Polonius Alpha 默认登 Nightly（借用密集 crate 仍见 2–3× 尾损） [[11]](https://smallcultfollowing.com/babysteps/blog/2023/09/22/polonius-part-1/)[[18]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_borrowck/src/polonius/mod.rs)[[15]](https://blog.rust-lang.org/2026/08/04/enabling-polonius-alpha-on-nightly/)。
@@ -24,7 +24,7 @@
 
 | 章节 | 回答的工程与编译问题 | 核心机制 | 首选工具 |
 |---|---|---|---|
-| 第 1 章 | 为何在 HIR 与 LLVM 间插入 THIR 与 MIR | 五层管线、50 个 MIR 构造子、`MirPhase` 6 阶段、`Steal<Body>`、43 槽优化 | `--emit=mir`、`-Zdump-mir=all` |
+| 第 1 章 | 为何在 HIR 与 LLVM 间插入 THIR 与 MIR | 五层管线、56 个 MIR 构造子、`MirPhase` 6 阶段、`Steal<Body>`、43 槽优化 | `--emit=mir`、`-Zdump-mir=all` |
 | 第 2 章 | `mir_borrowck` 如何求解 NLL，为何 `const` 也跑借用检查 | `replace_regions_in_mir`、SCC 拓扑传播、三路数据流、`mir_for_ctfe` 隔离 | `-Zdump-mir=nll`、`regioncx.scc.dot` |
 | 第 3 章 | Polonius 为何放弃 Datalog 改树内图可达，为何仍有尾损 | 18 张 `.facts`、`LocalizedNode`、`logical_edges`、方差定向边、单贷 DFS | `-Zpolonius=next`、`-Znll-facts` |
 | 第 4 章 | 新 trait solver 为何称 1.0 以来最大改写，如何接驳 Polonius | `rustc_next_trait_solver`、`NextSolverConfig`、高阶约束下沉、双轨 CI | `-Znext-solver`、`-Zself-profile` |
@@ -51,7 +51,7 @@ Rust 1.0 没有 MIR，编译器直接从高阶语法树降级至 LLVM IR；当 N
 
 THIR 紧接 HIR typeck 按需生成，把隐式 `Deref`、自动引用与方法接收者形态全部显式化，并在降级 MIR 前独立跑完穷尽性检查、`check_unsafety.rs` 与 `check_tail_calls.rs` [[5]](https://rustc-dev-guide.rust-lang.org/thir.html)。由此 `build_mir` 只需把全类型化树摊平为基本块与控制流边，借用检查器不再面对表面语法糖。对照 Go 在前端树直接跑逃逸分析并交 GC 兜底（[GS-01](https://zyaochen.github.io/go-source-scroll/01-compile-frontend/)、[GS-03](https://zyaochen.github.io/go-source-scroll/03-escape-analysis/)），Rust 的零 GC 借用互斥要求独立 CFG 中层来承接路径敏感分析。
 
-### 1.2 MIR 的极简 CFG 物理剖面：`Body`、`Place`、14 语句与 9 终结符
+### 1.2 MIR 的极简 CFG 物理剖面：`Body`、`Place`、14 语句与 15 终结符
 
 每个函数、闭包、协程、ADT 构造器或常量项都对应一份 `Body<'tcx>`（`compiler/rustc_middle/src/mir/mod.rs`） [[4]](https://rustc-dev-guide.rust-lang.org/mir/index.html)：
 
@@ -70,12 +70,12 @@ pub struct Place<'tcx> {
 }
 ```
 
-MIR 将复合表达式彻底拆成临时槽上的原子赋值。由 `calc/20.py` 对照 Rust 1.91.1 `compiler/rustc_middle/src/mir/syntax.rs` 逐一计数，整套核心语法仅 50 个构造子：
+MIR 将复合表达式彻底拆成临时槽上的原子赋值。对照 Rust 1.91.1 `compiler/rustc_middle/src/mir/syntax.rs` 逐一计数，整套核心语法共 56 个构造子：
 
 | 语法维度 | 变体数 | 核心代表变体 | 设计用意 |
 |---|---:|---|---|
 | `StatementKind` | 14 | `Assign`、`StorageLive`/`StorageDead`、`FakeRead`、`AscribeUserType`、`Retag`、`SetDiscriminant`、`Deinit`、`BackwardIncompatibleDropHint` | 基本块内顺序执行，绝不改变控制流 |
-| `TerminatorKind` | 9 | `Goto`、`SwitchInt`、`Call`、`Drop`、`Return`、`UnwindResume`、`UnwindTerminate`、`Unreachable`、`TailCall` | 基本块唯一出口，显式刻画正常边与 panic 清理边 |
+| `TerminatorKind` | 15 | `Goto`、`SwitchInt`、`Call`、`Drop`、`Return`、`UnwindResume`、`UnwindTerminate`、`Unreachable`、`TailCall`、`Assert`、`Yield`、`CoroutineDrop`、`FalseEdge`、`FalseUnwind`、`InlineAsm` | 基本块唯一出口，显式刻画正常边、panic 清理边、断言、协程挂起与内联汇编 |
 | `Rvalue` | 15 | `Use`、`Ref`、`RawPtr`、`BinaryOp`、`UnaryOp`、`Cast`、`Aggregate`、`Discriminant`、`Len`、`ShallowInitBox` | 仅作 `Assign` 右值，原子化读写与借用点 |
 | `ProjectionElem` | 9 | `Deref`、`Field`、`Index`、`ConstantIndex`、`Subslice`、`Downcast`、`OpaqueCast`、`UnwrapUnsafeBinder`、`Subtype` | 统一表达字段、下标与变体投影，供 `places_conflict` 与 `MovePath` 消费 |
 | `BorrowKind` | 3 | `Shared`、`Fake(Deep\|Shallow)`、`Mut { Default\|TwoPhaseBorrow\|ClosureCapture }` | 把匹配守卫、两阶段借用与闭包唯一借用直接编码进 MIR |

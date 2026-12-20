@@ -110,7 +110,7 @@ thread_local! {
 
 ## 第 2 章 · Rust 1.91.1 `sys/thread_local` 源码解剖：三层路由与 2×2 原生矩阵
 
-Rust 1.82–1.91 通过 PR `#116123`、`#122494`、`#123724`、`#125525` 与 `#126523` 重构了整套 TLS 底层，将原先散落各处的胶水收束至 `library/std/src/sys/thread_local/` [[14]](https://github.com/rust-lang/rust/pull/126523)。
+Rust 1.80–1.81 通过 PR `#116123`、`#122494`、`#123724`、`#125525` 与 `#126523` 重构了整套 TLS 底层，将原先散落各处的胶水收束至 `library/std/src/sys/thread_local/`（延续至本书基线 Rust 1.91.1） [[14]](https://github.com/rust-lang/rust/pull/126523)。
 
 ### 2.1 三层平台分派：`no_threads`、`native` 与 `os`
 
@@ -152,7 +152,7 @@ unsafe {
 
 按 `calc/16.py` 依照 64 位 Unix `#[repr(Rust)]` 对齐规则复算四种常见类型的每线程字节数：
 
-| 类型 `T` | 裸 `T` | `needs_drop` | `const` 路径（形态 / 字节） | `lazy` 路径（形态 / 字节） | `lazy` 增量 | `os.rs` 总占（TSD 8 B + 堆盒） |
+| 类型 `T` | 裸 `T` | `needs_drop` | `const` 路径（形态 / 字节） | `lazy` 路径（形态 / 字节） | `lazy` 相对裸 `T` 增量 | `os.rs` 总占（TSD 8 B + 堆盒） |
 |---|---:|---:|---|---:|---:|---:|
 | `Cell<u64>` | 8 B | 否 | `T` 直存 / 8 B | `LazyStorage<T, !>` / 16 B | +8 B | 24 B（堆 16 B） |
 | `RefCell<Vec<u8>>` | 32 B | 是 | `EagerStorage<T>` / 40 B | `LazyStorage<T, ()>` / 40 B | +8 B | 48 B（堆 40 B） |

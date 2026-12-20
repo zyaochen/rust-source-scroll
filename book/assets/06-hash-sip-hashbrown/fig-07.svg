@@ -45,7 +45,8 @@
 <path d="M 213.7 236.2 C 213.6 257.8, 213.6 280.2, 213.6 301.9" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="224.0" y="251.0" font-size="12.2" fill="#2B2D42">宽乘法折叠 + 每进程随机种子</text>
 <path d="M 437.6 236.1 C 437.9 257.8, 437.4 280.2, 437.6 301.9" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
-<text x="448.0" y="251.0" font-size="12.2" fill="#2B2D42">16 B（Fast/Quality 双配置）</text>
+<text x="448.0" y="251.0" font-size="12.2" fill="#2B2D42">8 B（Fast/Quality 均占 8 B，</text>
+<text x="448.0" y="269.0" font-size="12.2" fill="#2B2D42">HashMap 40 B）</text>
 <path d="M 661.6 235.9 C 662.1 257.8, 661.2 280.2, 662.1 301.8" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="672.0" y="251.0" font-size="12.2" fill="#2B2D42">弱（官方声明 minimally DoS-</text>
 <text x="672.0" y="269.0" font-size="12.2" fill="#2B2D42">resistant）</text>

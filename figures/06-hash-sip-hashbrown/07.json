@@ -27,7 +27,7 @@
       "tone": "green",
       "cells": [
         "宽乘法折叠 + 每进程随机种子",
-        "16 B（Fast/Quality 双配置）",
+        "8 B（Fast/Quality 均占 8 B，HashMap 40 B）",
         "弱（官方声明 minimally DoS-resistant）",
         "受控内部服务、大吞吐通用表"
       ]

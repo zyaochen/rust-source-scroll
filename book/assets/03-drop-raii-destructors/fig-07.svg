@@ -36,7 +36,7 @@
 <text x="718.0" y="165.0" font-size="12.2" fill="#2B2D42">100% 安全 Rust，编译期 dropck</text>
 <text x="718.0" y="183.0" font-size="12.2" fill="#2B2D42">兜底</text>
 <path d="M 949.4 149.5 C 948.7 171.8, 948.1 194.2, 949.4 215.6" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
-<text x="959.0" y="165.0" font-size="12.2" fill="#2B2D42">95% 以上业务对象与 FFI 依赖顺序</text>
+<text x="959.0" y="165.0" font-size="12.2" fill="#2B2D42">绝大多数业务对象与 FFI 依赖顺序</text>
 <text x="959.0" y="183.0" font-size="12.2" fill="#2B2D42">控制（依赖者在前）</text>
 <rect x="30.0" y="230.0" width="1160.0" height="78.0" rx="8.0" fill="#FBF8F1" fill-opacity="0.9"/><path d="M 37.7 230.4 Q 610.1 229.9, 1181.8 229.8 Q 1189.9 229.6, 1190.0 238.3 Q 1190.1 268.2, 1190.2 299.9 Q 1189.3 308.1, 1182.1 307.7 Q 609.4 309.1, 37.4 307.7 Q 30.6 308.3, 29.4 299.4 Q 31.1 270.2, 29.8 237.8 Q 29.7 230.3, 37.8 229.8" fill="none" stroke="#CFC7B6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/><path d="M 38.7 230.4 Q 608.6 230.5, 1182.4 230.3 Q 1190.5 229.4, 1190.8 238.3 Q 1191.2 269.9, 1190.7 299.9 Q 1189.9 308.7, 1181.1 308.1 Q 609.2 308.4, 37.8 307.6 Q 29.4 308.7, 30.5 299.5 Q 28.9 270.2, 30.7 238.8 Q 30.8 230.2, 37.6 230.6" fill="none" stroke="#CFC7B6" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
 <rect x="32.0" y="232.0" width="6" height="74.0" rx="3" fill="#2563EB" opacity="0.82"/>

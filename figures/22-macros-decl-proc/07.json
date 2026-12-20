@@ -1,6 +1,6 @@
 {
   "type": "matrix_diff",
-  "title": "声明宏、三类过程宏与 build.rs 六维横向对照",
+  "title": "声明宏、三类过程宏与 build.rs 五维横向对照",
   "subtitle": "从卫生性、冷构建关键路径到 IDE 支持与供应链攻击面，五类编译期手段边界清晰",
   "badge": "硬核对照",
   "width": 1280,

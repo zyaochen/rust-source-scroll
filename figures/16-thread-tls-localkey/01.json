@@ -30,7 +30,7 @@
       "tone": "blue"
     },
     {
-      "era": "Rust 1.82–1.91",
+      "era": "Rust 1.80–1.81",
       "title": "sys/thread_local 重构",
       "problem": "旧 Key/LazyKeyInner 展开膨胀、状态与值分离",
       "breakthrough": "PR #126523 统一三层路由与 2×2 矩阵，! 类型折叠 Destroyed",

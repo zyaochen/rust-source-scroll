@@ -34,7 +34,7 @@
       "era": "Rust 1.85–1.91",
       "title": "异步闭包与别名止血",
       "problem": "高阶异步回调受限于 FnMut；协程 niche 与 noalias 冲突（#63818）",
-      "breakthrough": "1.85 稳定 AsyncFn*；1.91 禁用协程 niche 并推进 UnsafePinned",
+      "breakthrough": "1.85 稳定 AsyncFn*；1.83 起禁用协程 niche，1.91 推进 UnsafePinned",
       "new_pain": "AsyncDrop（#126482）与取消安全仍未进入稳定语法",
       "tone": "green"
     }

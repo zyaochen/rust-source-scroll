@@ -23,7 +23,7 @@
         },
         {
           "label": "lru#238 (2026)",
-          "role": "RUSTSEC-0253",
+          "role": "RUSTSEC-2026-0253",
           "icon": "crash",
           "tone": "red",
           "commit_idx": 1,

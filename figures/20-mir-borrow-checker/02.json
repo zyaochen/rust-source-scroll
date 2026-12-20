@@ -1,7 +1,7 @@
 {
   "type": "log_tape",
   "title": "MIR Body 物理剖面：基本块、局部槽与显式清理边",
-  "subtitle": "Rust 1.91.1 将百余语法糖压进 14 语句、9 终结符与 15 右值构成的显式 CFG",
+  "subtitle": "Rust 1.91.1 将百余语法糖压进 14 语句、15 终结符与 15 右值构成的显式 CFG",
   "badge": "结构剖面",
   "panels": [
     {
@@ -66,7 +66,7 @@
           ]
         }
       ],
-      "callout": "StatementKind(14) 不改变控制流；TerminatorKind(9) 显式暴露 Drop 与 panic 清理边"
+      "callout": "StatementKind(14) 不改变控制流；TerminatorKind(15) 显式暴露 Drop 与 panic 清理边"
     }
   ],
   "note": "来源：compiler/rustc_middle/src/mir/mod.rs 与 syntax.rs @1.91.1；calc/20.py 输出。"

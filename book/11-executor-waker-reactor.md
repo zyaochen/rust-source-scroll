@@ -261,7 +261,7 @@ pub(crate) struct ScheduledIo {
 }
 ```
 
-唤醒闭环由五步组成：注册 socket 时，`ScheduledIo::token()` 直接编码自身指针 provenance 作为 `mio::Token`，省去哈希表查找；每轮 `epoll_wait` 返回前驱动递增 15 位 `TICK`（周期 $`2^{15} = 32{,}768`$），原子按位或入新就绪位与新 `TICK`，并在锁外经 `WakeList` 批量唤醒匹配的 `reader`/`writer` `Waker`；被唤醒的任务记下观察到的 `ReadyEvent { tick, readiness }` 后调非阻塞 `read(2)`；若内核返 `WouldBlock`，`clear_readiness` 仅在当前 `TICK` 仍等于 `event.tick` 时才清就绪位——即便纳秒间新包抵达推高了 `TICK`，旧读也绝不会擦除新事件；最后用 `clone_from` 登记 `Waker` 返回 `Pending`。
+唤醒闭环由五步组成：注册 socket 时，`ScheduledIo::token()` 直接编码自身指针 provenance 作为 `mio::Token`，省去哈希表查找；每轮 `epoll_wait` 返回前驱动递增 15 位 `TICK`（周期 $`2^{15} = 32{,}768`$），原子按位或入新就绪位与新 `TICK`，并在锁外经 `WakeList` 批量唤醒匹配的 `reader`/`writer` `Waker`；被唤醒的任务记下观察到的 `ReadyEvent { tick, ready, .. }` 后调非阻塞 `read(2)`；若内核返 `WouldBlock`，`clear_readiness` 仅在当前 `TICK` 仍等于 `event.tick` 时才清就绪位——即便纳秒间新包抵达推高了 `TICK`，旧读也绝不会擦除新事件；最后用 `clone_from` 登记 `Waker` 返回 `Pending`。
 
 ![Reactor 三层接线：OS 事件队列、ScheduledIo 与 Waker](assets/11-executor-waker-reactor/fig-06.svg)
 
@@ -380,7 +380,7 @@ Rust 的 `async` 状态机无编译期抢占点也无信号打断，调度权仅
 - [ ] **监控 `spawn_blocking` 队列深度与线程水位**：`blocking_queue_depth > 64` 或活跃阻塞线程 > 400（默认上限 512）时，排查慢盘/慢 DNS 并隔离专用池。命令：采集 `blocking_queue_depth()` 与 `num_blocking_threads()`。机制：第 3.3 节 [[14]](https://ryhl.io/blog/async-what-is-blocking/)。
 - [ ] **限制巨型 `Future` 体积防 `Cell` 内存放大**：CI 启用 `clippy::large_futures`（阈值 16 KiB，高频连接任务压至 ≤ 1 KiB），大状态机按需 `Box::pin`。命令：`cargo clippy --all-targets -- -D clippy::large_futures` 与 `RUSTFLAGS="-Zprint-type-sizes" cargo +nightly build --release`。机制：第 2.2 节。
 - [ ] **清理生产代码中的 `Waker::noop()` 误用**：确认非测试路径 `Waker::noop` 出现次数 = 0，防丢弃唤醒通知。命令：`rg -n "Waker::noop" src/`。机制：第 1.1 节 [[8]](https://blog.rust-lang.org/2025/02/20/Rust-1.85.0/)。
-- [ ] **压测对比 `multi_thread` 与每核 `current_thread`（no-steal）**：对单请求 < 50 µs 且可经 `SO_REUSEPORT` 均匀分流的无共享代理，若 no-steal 令 CPU 与 P99 同时降 ≥ 10% 则切换。命令：`cargo bench` 配 `mpstat -P ALL 1`。案例：Pingora [[27]](https://blog.cloudflare.com/how-we-built-pingora-the-proxy-that-connects-cloudflare-to-the-internet/)。
+- [ ] **压测对比 `multi_thread` 与每核 `current_thread`（no-steal）**：对单请求 < 50 µs 且可经 `SO_REUSEPORT` 均匀分流的无共享代理，若 no-steal 令 CPU 与 P99 同时降 ≥ 10% 则切换。命令：`cargo bench` 配 `mpstat -P ALL 1`。案例：Pingora 后续在 `pingora-runtime` 中提供 `Steal` / `NoSteal` 双模式（2022 年初版工作窃取实践见 [[27]](https://blog.cloudflare.com/how-we-built-pingora-the-proxy-that-connects-cloudflare-to-the-internet/)）。
 - [ ] **自定义 `RawWaker` 与执行器代码跑通 Miri 与 Loom**：凡改动 `RawWakerVTable` 或无锁调度状态机，CI 跑 Miri 与 Loom（失败阈值 = 0），拦截引用泄漏与 `Waker` UAF。命令：`cargo +nightly miri test && RUSTFLAGS="--cfg loom" cargo test --release`。事故：[[23]](https://rustsec.org/advisories/RUSTSEC-2026-0384.html)[[12]](https://tokio.rs/blog/2019-10-scheduler)。
 
 ---

@@ -88,7 +88,7 @@ match ::core::future::IntoFuture::into_future(expr) {
 
 - **固定绑定名 `__awaitee`**：源码第 900–903 行注明该符号不可更名，调试器与 `-Zprint-type-sizes` 均凭 `sym::__awaitee` 定位当前挂起子 Future [[15]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_ast_lowering/src/expr.rs)。
 - **编译器代证 `Pin::new_unchecked`**：外层状态机被固定后，`__awaitee` 作为其结构性固定字段绝不会被用户代码移走，因此 `Pin::new_unchecked(&mut __awaitee)` 恒成立。
-- **`ResumeTy` 绕过高阶生命周期与 `!Send` 污染**：`library/core/src/future/mod.rs` 第 39–68 行解释，内部协程 trait 无法表达 `for<'a, 'b> Coroutine<&'a mut Context<'b>>`（`rust#68923`），而直接存 `NonNull<Context<'static>>` 会因裸指针 `!Send`/`!Sync` 把所有 `async fn` 污染成 `!Send`。故标准库以 `pub struct ResumeTy(NonNull<Context<'static>>)` 配 `unsafe impl Send/Sync` 穿透 `yield ()`，仅在 `poll` 瞬间借 `get_context` 还原为临时 `&mut Context<'_>` [[13]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/future/future.rs)。
+- **`ResumeTy` 绕过高阶生命周期与 `!Send` 污染**：`library/core/src/future/mod.rs` 第 39–68 行解释，内部协程 trait 无法表达 `for<'a, 'b> Coroutine<&'a mut Context<'b>>`（`rust#68923`），而直接存 `NonNull<Context<'static>>` 会因裸指针 `!Send`/`!Sync` 把所有 `async fn` 污染成 `!Send`。故标准库以 `pub struct ResumeTy(NonNull<Context<'static>>)` 配 `unsafe impl Send/Sync` 穿透 `yield ()`，仅在 `poll` 瞬间借 `get_context` 还原为临时 `&mut Context<'_>`（见 Rust 1.91.1 `library/core/src/future/mod.rs`）。
 
 ![单次 await 脱糖：从 poll 返回 Pending 到 Waker 唤醒](assets/10-async-pin-await/fig-02.svg)
 
@@ -114,7 +114,7 @@ HIR 把 `.await` 改写为 `yield ()` 后，决定运行期跳转与精确字节
 //   3..3+K => Suspend0 .. Suspend{K-1} (存该挂起点活跃局部与 __awaitee)
 ```
 
-源码第 1194–1295 行落实两条运行期守卫 [[16]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_mir_transform/src/coroutine.rs)：其一，`panic = "unwind"` 下所有清理路径被重定向到 `poison_block` 先写入 `POISONED (2)` 再继续展开，`poll` 入口的 `SwitchInt` 遇到态 1 或态 2 直接 panic，阻断已完成/已展开状态机重入；其二，`create_coroutine_drop_shim` 按判别式精准析构——态 0 仅析构 upvars，态 `SuspendN` 仅析构该点存活局部与 `__awaitee`，态 1/2 为空操作。
+源码落实两条运行期守卫 [[16]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_mir_transform/src/coroutine.rs)：其一，第 1194–1295 行在 `panic = "unwind"` 下将所有清理路径重定向到 `poison_block` 先写入 `POISONED (2)` 再继续展开，`poll` 入口的 `SwitchInt` 遇到态 1 或态 2 直接 panic，阻断已完成/已展开状态机重入；其二，第 1641 行调用的 `create_coroutine_drop_shim`（定义于同目录 `coroutine/drop.rs`）按判别式精准析构——态 0 仅析构 upvars，态 `SuspendN` 仅析构该点存活局部与 `__awaitee`，态 1/2 为空操作。
 
 判别式宽度由 `compiler/rustc_abi/src/layout/coroutine.rs` 第 164–169 行按 `Integer::fit_unsigned(variant_fields.len() - 1)` 确定 [[17]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_abi/src/layout/coroutine.rs)。经 `calc/10.py` 复算：
 
@@ -161,7 +161,7 @@ Rust 1.39 稳定前，协程曾平铺保存全部跨点局部，导致顺序 `.a
 largest_niche: None,
 ```
 
-若外层 `Option<MyFuture>` 借用了自引用协程内部某被引用字段的空位存放判别式，外部读取判别式就会与活跃内部指针发生别名冲突并在 Miri 下报 UB（`miri#3780`）。PR `#129313`（2024 年 8 月）将其一刀切关闭（待 RFC 3467 `UnsafePinned` 落地后精细放开），故 Rust 1.91.1 中 `Option<impl Future>` 必定额外占判别式与对齐字节 [[29]](https://github.com/rust-lang/rust/pull/129313)。
+若外层 `Option<MyFuture>` 借用了自引用协程内部某被引用字段的空位存放判别式，外部读取判别式就会与活跃内部指针发生别名冲突并在 Miri 下报 UB（`miri#3780`）。PR `#129313`（2024 年 8 月提交、9 月合并，Rust 1.83 落地）将其一刀切关闭（待 RFC 3467 `UnsafePinned` 落地后精细放开），故 Rust 1.91.1 中 `Option<impl Future>` 必定额外占判别式与对齐字节 [[29]](https://github.com/rust-lang/rust/pull/129313)。
 
 ---
 
@@ -286,8 +286,8 @@ Rust 1.75 稳定 trait 内 `async fn`（AFIT）与 RPITIT，告别了 `#[async_t
 
 - **时间与症状**：2023 年 1 月，Sentry 工程师 Arpad Borsos（Swatinem）在 `symbolicator` PR 中遭遇运行期栈溢出，排查发现嵌套 `async fn`（叠加 `moka` 缓存库深层异步调用）产出庞大状态机 [[21]](https://swatinem.de/blog/future-size/)。2023 年 10 月上报 `tokio-rs/tokio#6057`，2024 年 9 月 `mitmproxy` 团队在 Windows CI 复现同类症状：Debug 测试全绿，切到 Release 编译却触发 `Windows fatal exception: stack overflow` 无 panic 栈中止 [[23]](https://github.com/tokio-rs/tokio/issues/6057)。
 - **根因**：其一，Swatinem 用 `-Zprint-type-sizes` 验证携带 1,024 B 数组的 3 层 `async fn` 形成 3,076 B Future 与 4,128 B 栈帧（越过 4,096 B 触发 `__rust_probestack`），叠加 `rust#62958` 参数重复占位 [[21]](https://swatinem.de/blog/future-size/)[[22]](https://github.com/rust-lang/rust/issues/62958)。其二，Tokio 早在 2021 年（`#4009`）仅对 Debug 模式启用 2,048 B 自动装箱，Release 模式直接按栈传递；当 `mitmproxy` 的某 Future 膨至约 65 KiB 且落于 Windows 1 MiB 默认栈上时，十余帧拷贝即爆栈（`calc/10.py`：1 MiB 仅容 16 个 64 KiB 帧） [[23]](https://github.com/tokio-rs/tokio/issues/6057)[[24]](https://github.com/tokio-rs/tokio/pull/6826)。
-- **处置**：`symbolicator` 在关键边界加 `Box::pin` 将 4,128 B 栈帧压至 2,080 B [[21]](https://swatinem.de/blog/future-size/)；Tokio 于 2024 年 9 月 16 日合并 PR `#6826`（随 Tokio 1.41.0 发布），将 `BOX_FUTURE_THRESHOLD` 扩至 Release 模式（Debug 2,048 B / Release 16,384 B），并在 `runtime::spawn` span 暴露 `size.bytes` 与 `original_size.bytes` [[24]](https://github.com/tokio-rs/tokio/pull/6826)。
-- **遗留与教训**：自动装箱只覆盖 `tokio::spawn` 顶层，`block_on` 与内层 `.await` 仍可能爆栈；CI 开启 `clippy::large_futures`（默认 16,384 B）配 `size_of_val` 单测才是治本防线。
+- **处置**：`symbolicator` 在关键边界加 `Box::pin` 将 4,128 B 栈帧压至 2,080 B [[21]](https://swatinem.de/blog/future-size/)；Tokio 于 2024 年 9 月 16 日合并 PR `#6826`（随 Tokio 1.41.0 发布），将 `BOX_FUTURE_THRESHOLD` 扩至 Release 模式（Debug 2,048 B / Release 16,384 B） [[24]](https://github.com/tokio-rs/tokio/pull/6826)；同版本合并的 PR `#6881` 则在 `runtime.spawn` span 暴露 `size.bytes` 与 `original_size.bytes`。
+- **遗留与教训**：自动装箱仅覆盖 `tokio::spawn`、`block_on` 等运行时入口，按值传参入栈阶段与内层 `.await` 仍可能爆栈；CI 开启 `clippy::large_futures`（默认 16,384 B）配 `size_of_val` 单测才是治本防线。
 
 ### 5.2 【公开事故】Oxide 控制面 Omicron 异步取消状态损坏与 Futurelock 死锁（2025-08～2026-01）
 
@@ -298,11 +298,11 @@ Rust 1.75 稳定 trait 内 `async fn`（AFIT）与 RPITIT，告别了 `#[async_t
 
 ![Oxide Futurelock 时序：select 停轮询却不析构致锁死](assets/10-async-pin-await/fig-08.svg)
 
-### 5.3 【公开事故】自引用协程与 LLVM `noalias` / Niche 别名健全性冲突（2019-08～2024-08）
+### 5.3 【公开事故】自引用协程与 LLVM `noalias` / Niche 别名健全性冲突（2019-08～2024-09）
 
 - **时间与症状**：2019 年 8 月 `rust-lang/rust#63818` 指出，自引用 `async fn` 状态机的 `&mut Self` 与内部自引用指针重叠，违背 LLVM `noalias` 独占假设 [[28]](https://github.com/rust-lang/rust/issues/63818)。2024 年 8 月 Miri 在真实测试（`miri#3780`）捕获协程 niche 导致的别名违规：外层 `Option<Coroutine>` 借用被引用字段空位读判别式，直接触发 UB [[29]](https://github.com/rust-lang/rust/pull/129313)。
 - **根因**：`Pin<&mut Self>` 作为库层包装未取消 `&mut Self` 的唯一性标注，也未在布局阶段阻断 `rustc_abi` 从自引用字段提取 niche（正如 [RS-07](./07-trait-coherence-orphan.md) 第 5.1 节 `#[fundamental]` 击穿 `Pin` 所示，纯库契约在触及编译器优化假设时存在缝隙）。
-- **处置**：`rustc` 先对 `!Unpin` 豁免 mutable-`noalias`（PR `#82834`），再于 2024 年 8 月合并 PR `#129313` 在 `rustc_abi/src/layout/coroutine.rs` 置 `largest_niche: None` 彻底禁用协程 niche [[17]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_abi/src/layout/coroutine.rs)[[29]](https://github.com/rust-lang/rust/pull/129313)；长期根治方案 RFC 3467 `UnsafePinned`（`#125735`）已进入 Rust 1.91.1 源码树待稳定 [[5]](https://rust-lang.github.io/rfcs/3467-unsafe-pinned.html)。
+- **处置**：`rustc` 先对 `!Unpin` 豁免 mutable-`noalias`（PR `#82834`），再于 2024 年 9 月合并 PR `#129313` 在 `rustc_abi/src/layout/coroutine.rs` 置 `largest_niche: None` 彻底禁用协程 niche [[17]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_abi/src/layout/coroutine.rs)[[29]](https://github.com/rust-lang/rust/pull/129313)；长期根治方案 RFC 3467 `UnsafePinned`（`#125735`）已进入 Rust 1.91.1 源码树待稳定 [[5]](https://rust-lang.github.io/rfcs/3467-unsafe-pinned.html)。
 - **遗留与教训**：在 `UnsafePinned` 稳定前，手写自引用异步原语不可绕过 `PhantomPinned`，且需在 CI 常态化跑 Miri 树借用回归。
 
 ### 5.4 【示意】高并发网关中 N 层 `async fn` 链的内存与栈成本推演
@@ -324,7 +324,7 @@ Rust 1.75 稳定 trait 内 `async fn`（AFIT）与 RPITIT，告别了 `#[async_t
 - [ ] **CI 强制开启 `clippy::large_futures` 静态门禁**：转为 `deny`（默认阈值 16,384 B，核心高并发路径在 `clippy.toml` 下调至 `future-size-threshold = 2048`），超限阈值 = 0。命令：`cargo clippy --all-targets -- -D clippy::large_futures`。事故：Sentry `symbolicator` [[21]](https://swatinem.de/blog/future-size/)、Tokio `#6057` [[23]](https://github.com/tokio-rs/tokio/issues/6057)。
 - [ ] **为核心异步入口编写 `size_of_val` 单测回归**：热点连接态建议 ≤ 1,024 B、常规业务入口 ≤ 4,096 B，超限阻断合入。命令：`cargo test future_size_budget`（断言 `std::mem::size_of_val(&fut) <= 2048`），容量复算跑 `python3 calc/10.py`。事故：Swatinem [[21]](https://swatinem.de/blog/future-size/)、第 5.4 节推演。
 - [ ] **用 Nightly `-Zprint-type-sizes` 定位状态机膨胀字段**：遇体积超标或爆栈时导出完整变体偏移表，排查晋升进 `prefix` 的大局部与深层 `__awaitee`。命令：`RUSTFLAGS="-Zprint-type-sizes" cargo +nightly build --release | rg -A 35 "async fn"`。机制：第 2.2 节 [[17]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_abi/src/layout/coroutine.rs)。
-- [ ] **核查 Tokio ≥ 1.41.0 与自动装箱观测指标**：确认依赖已含 Release 16,384 B 自动装箱（PR `#6826`），观测 `runtime::spawn` 的 `original_size.bytes`；若自动装箱触发率 > 0%，优先源头瘦身。命令：`cargo tree -p tokio` 与 `RUSTFLAGS="--cfg tokio_unstable" cargo run` 配 `tokio-console`。事故：Tokio `#6057`/`#6826` [[23]](https://github.com/tokio-rs/tokio/issues/6057)[[24]](https://github.com/tokio-rs/tokio/pull/6826)。
+- [ ] **核查 Tokio ≥ 1.41.0 与自动装箱观测指标**：确认依赖已含 Release 16,384 B 自动装箱（PR `#6826`），观测 `runtime.spawn` 的 `original_size.bytes`（PR `#6881`）；若自动装箱触发率 > 0%，优先源头瘦身。命令：`cargo tree -p tokio` 与 `RUSTFLAGS="--cfg tokio_unstable" cargo run` 配 `tokio-console`。事故：Tokio `#6057`/`#6826` [[23]](https://github.com/tokio-rs/tokio/issues/6057)[[24]](https://github.com/tokio-rs/tokio/pull/6826)。
 - [ ] **排查 `tokio::select!` 借 `&mut Future` 引发的 Futurelock**：扫描全仓 `select!` 是否存在「条件轮询外部 `&mut` 锁/通道 Future 且获胜分支体存在 `.await`」（高危模式阈值 = 0），有则拆为独立 `tokio::spawn`。命令：`rg -n -A 25 "select!\s*\{" src/`。事故：Oxide RFD 609 [[27]](https://rfd.shared.oxide.computer/rfd/609)。
 - [ ] **审计 `.await` 边界取消安全与文档标注**：核查 `select!`/`timeout`/`abort()` 下调用的取消安全性（优先 `read_buf`/`mpsc::Sender::reserve`），非取消安全接口缺 `// Cancel safety:` 说明且进入 `select!` 阈值 = 0。命令：`rg -n "(timeout|select!|abort\()" src/`。事故：Oxide RFD 397/400 [[25]](https://rfd.shared.oxide.computer/rfd/397)[[26]](https://rfd.shared.oxide.computer/rfd/400)。
 - [ ] **拦截透明泛型包装触发 `#62958` 指数放大**：评审接受 `impl Future` 参数并直接 `.await` 的组合子，超过 2 层复用或处于基础库时改写为手写 `struct` 实现 `Future`。命令：`rg -n "async\s+fn\s+\w+.*impl\s+.*Future" src/`。事故：`rust#62958` [[22]](https://github.com/rust-lang/rust/issues/62958)。

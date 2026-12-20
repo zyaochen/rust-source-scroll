@@ -376,7 +376,7 @@ fn build_stream<'a, 'cfg>(data: &'a [u8], cfg: &'cfg Config) -> impl Iterator<It
 
 [15] Niko Matsakis. Rust RFC 2093: Infer outlives requirements on structs (2017) [https://rust-lang.github.io/rfcs/2093-infer-outlives.html](https://rust-lang.github.io/rfcs/2093-infer-outlives.html)
 
-[16] Tyler Mandry. Rust RFC 3498: Lifetime Capture Rules 2024 (2023) [https://rust-lang.github.io/rfcs/3498-lifetime-capture-rules-2024.html](https://rust-lang.github.io/rfcs/3498-lifetime-capture-rules-2024.html)
+[16] Travis Cross. Rust RFC 3498: Lifetime Capture Rules 2024 (2023) [https://rust-lang.github.io/rfcs/3498-lifetime-capture-rules-2024.html](https://rust-lang.github.io/rfcs/3498-lifetime-capture-rules-2024.html)
 
 [17] The Rust Release Team. Announcing Rust 1.82.0: Precise capturing use<..> syntax (2024) [https://blog.rust-lang.org/2024/10/17/Rust-1.82.0/](https://blog.rust-lang.org/2024/10/17/Rust-1.82.0/)
 

@@ -24,7 +24,7 @@
     {"from": "slice", "to": "fold", "t1": 8.0, "t2": 9.2, "label": "6. 切片内连续直调 f(acc, x)", "mono": true, "tone": "purple"}
   ],
   "callouts": [
-    {"node": "fold", "t": 8.0, "text": "Read::bytes() PR #116651：单字节 next 每次查缓冲区，改写后 320 ms 降至 140 ms (-56.2%)。", "side": "bottom", "tone": "green"}
+    {"node": "fold", "t": 8.0, "text": "Read::bytes()：PR #116651 试探从 320 ms 降至 140 ms 后未合入，最终 PR #116775/#116785 在 Rust 1.75 压至 70 ms。", "side": "bottom", "tone": "green"}
   ],
   "note": "来源：library/core/src/iter/adapters/chain.rs @1.91.1、PR #116651 与 calc/09.py 输出。"
 }

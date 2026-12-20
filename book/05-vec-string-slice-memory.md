@@ -76,7 +76,7 @@ struct RawVecInner<A: Allocator = Global> {
 | `Box<[T]>` / `Box<str>` | 16 B | 16 B | `Unique` 非空胖指针（无 `cap` 字段） |
 | `CompactString`（`compact_str`） | 24 B | 24 B | 末字节 218..=255 非法 UTF-8 尾字节 |
 | `SmolStr`（`smol_str`） | 24 B | 24 B | 内部 `InlineSize` 枚举判别位 |
-| `EcoString`（`ecow`，64 位 LE） | 16 B | 16 B | `Inline`/`Heap` 枚举判别位 |
+| `EcoString`（`ecow`，64 位 LE） | 16 B | 24 B | 无（底层为 `#[repr(C)] union Repr`，无生态位） |
 
 在堆侧，连续缓冲被 `len` 划成两段：`0..len` 存放已初始化的 `T`（`Drop` 负责逐个 `drop_in_place`）；`len..cap` 为未初始化原始字节，仅允许借 `spare_capacity_mut(&mut self) -> &mut [MaybeUninit<T>]` 安全访问。
 
@@ -105,7 +105,7 @@ const fn new_in(alloc: A, align: Alignment) -> Self {
 
 - `Vec::<()>::with_capacity(10_000)` 见 `layout.size() == 0` 直接退回零分配悬垂态，0 次 `malloc`，`capacity()` 恒返 `usize::MAX`。
 - `push(())` 因 `len == usize::MAX` 几乎恒假而跳过 `grow_one()`，`ptr::write` 编译为零指令，整个操作退化为 `self.len += 1`。仅当 `len` 即将溢出 `usize::MAX` 时，`grow_amortized` 检测到 `elem_layout.size() == 0` 并抛出 `CapacityOverflow`。
-- 迭代转换 `into_iter.rs` 中因 `ptr.add(1)` 对 ZST 地址不变，标准库以 `ptr.byte_add(len)` 编码结束哨兵，规避零步长死循环 [[3]](https://doc.rust-lang.org/nomicon/vec/vec-zsts.html)。
+- 迭代转换中（`library/alloc/src/vec/mod.rs::into_iter`）因 `ptr.add(1)` 对 ZST 地址不变，标准库以 `begin.wrapping_byte_add(me.len())` 编码结束哨兵，规避零步长死循环与悬垂指针越界 UB [[3]](https://doc.rust-lang.org/nomicon/vec/vec-zsts.html)。
 
 ![RawVec 四态流转：悬垂空态、ZST 与扩容收缩](assets/05-vec-string-slice-memory/fig-03.svg)
 

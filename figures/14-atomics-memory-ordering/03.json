@@ -5,7 +5,7 @@
   "badge": "布局剖面",
   "panels": [
     {
-      "label": "(a) 未填充数组 [AtomicU64; 8]：512 B 放 64 个计数器，每 8 个共享同一 64 B 缓存行",
+      "label": "(a) 未填充数组 [AtomicU64; 64]：512 B 放 64 个计数器，每 8 个共享同一 64 B 缓存行",
       "replicas": [
         {
           "label": "Cache Line #0",

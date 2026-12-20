@@ -1,39 +1,58 @@
 # Rust 源码长卷
 
-一本公开中文电子书：以 sunface《Rust 语言圣经》、The Rustonomicon、Rust Async Book 三本公开源码读本为底书，按「机制 → 源码 → 演进」三步对齐 Rust 1.91.1 一手源码与 release note，串起所有权、借用、生命周期、Drop、Edition、Vec/HashMap/trait/泛型、闭包、async/await/Pin、Send/Sync/Mutex/atomic、Cell、TLS、allocator、Box/Rc/Arc、裸指针、MIR、borrow checker、Cargo、宏 22 个机制域。
+一本按「机制 → 源码 → 演进」三步讲清 Rust 从 1.0 到 1.91 的手绘读本。
 
-每篇 9 张手绘 SVG（sketch-figure 引擎按 spec 确定性生成），配公开事故复盘与可复算的算例脚本。
+正文在 [`book/`](book/README.md)，从总览 RS-00 读起。在线阅读：<https://zyaochen.github.io/rust-source-scroll/>；本地预览：`pip install -r docs-site/requirements.txt && mkdocs serve`。
 
-正文在 [`book/`](book/README.md)，从总览 RS-00 读起。在线阅读：<https://zyaochen.github.io/rust-source-scroll/>，推送到 `main` 后自动发布；本地预览：`pip install -r docs-site/requirements.txt && mkdocs serve`。
+## 这本书在做什么
+
+Rust 在 1.0 承诺「内存安全 + 零开销抽象」，十一年里真正在演化的是它如何把借用检查、trait 求解、Drop 展开、Pin、async 状态机、同步原语与分配器一步步改写成经得起生产验证的编译器与标准库实现。
+
+这本书的目标很朴素：让你写下一行 `.await`、`Mutex::lock()`、`dyn Trait` 或 `MaybeUninit<T>` 时，知道它在 `rustc` 和 `library/` 里对应哪段代码、是哪个 RFC 或 Edition 改的、为什么改、历史上踩过哪些坑。
+
+- **22 篇正文 + 1 篇总览**，六阶段：所有权与借用 → 类型与容器 → 语言机制 → 并发与同步 → 内存与不安全 → 编译器与规格
+- **199 张手绘 SVG**（每篇 9 张 + 总览 1 张，统一由 [sketch-figure](https://github.com/zyaochen/skills) 引擎在 spec 上确定性生成，禁止 `<foreignObject>` 与外链字体）
+- **68 起公开事故**（全部来自 RustSec / CVE / 官方与工程团队复盘）与 22 份可复算的 Python 算例脚本
+- **625 条一手引用**，全部来自 doc.rust-lang.org、rust-lang/rust、Rust RFCs、RustSec、LLVM、Tokio 与公开工程复盘
+
+它不教「Rust 语法怎么写」——已有《The Rust Programming Language》与《Rust 语言圣经》。它聚焦在：为什么编译器在这里报错或放行、标准库这一层到底做了什么、跨 Edition 与版本演进替换了什么。
+
+## 它建立在三本公开底书之上
+
+- [sunface · Rust 语言圣经](https://course.rs/)
+- [The Rustonomicon](https://doc.rust-lang.org/nomicon/)
+- [Rust Async Book](https://rust-lang.github.io/async-book/)
+
+本书重写了其中机制主线，逐条对齐到 **Rust 1.91.1**（`ed61e7d7e`）源码、RFC 与官方 release note；原底书未覆盖的新演进（Edition 2024、`hashbrown` Swiss Table 与 `foldhash`、新 Trait Solver、AFIT、`Pin` 与 `UnsafePinned`、Tokio 1.41–1.54 调度与自动装箱、Futex Mutex、Polonius Next、Cargo `resolver = "3"`、Strict Provenance 等）均按一手源码与公开文档续写。
 
 ## 目录结构
 
 | 路径 | 内容 |
 |---|---|
-| `book/README.md` | RS-00 总览 |
+| `book/README.md` | RS-00 总览、阅读路线与问题速查 |
 | `book/NN-slug.md` | 第 NN 篇正文，文件名编号与标题里的 `RS-NN` 一致 |
-| `book/assets/NN-slug/fig-KK.svg` | 配图 SVG，提交在仓库中，直接可用 |
-| `figures/NN-slug/KK.json` | 配图 spec：一句判断标题、要素、数字与来源，版式由排版引擎生成 |
+| `book/assets/NN-slug/fig-KK.svg` | 配图 SVG（已生成可直接浏览） |
+| `figures/NN-slug/KK.json` | 配图 spec：判断句标题、结构要素、数字与来源 |
 | `book.json` | 篇号前缀、阶段名与门禁阈值 |
-| `tools/check_book.py` | 全书门禁：标题格式、引用与参考文献一一对应、配图标题对账、Runbook 清单、篇幅与禁用词 |
+| `tools/check_book.py` | 全书门禁：标题格式、引用一一对应、配图标题对账、Runbook 清单、篇幅与禁用词 |
 | `tools/build_figures.py` | 从 spec 生成 SVG；`--check` 校验已提交的 SVG 是否与 spec 一致 |
 | `mkdocs.yml`、`docs-site/` | 在线阅读站配置、构建钩子与锁定依赖 |
 
-## 怎么检查
+## 本地校验
 
 ```bash
 python3 -m unittest discover -s tools     # check_book 单测
 python3 -m unittest discover -s docs-site # MkDocs 构建钩子单测
 python3 tools/check_book.py --all         # 全部 Markdown 门禁检查
+python3 tools/build_figures.py --check    # 配图 spec ↔ SVG 一致性
 ```
 
 ## 限制
 
-- 事实只用公开来源：Rust RFC、release note、Edition Guide、std/core 源码、官方博客、公开事故复盘。版本号与默认值都会引到具体 RFC / release note。
-- 案例章节标明哪些是公开事故、哪些是按机制构造的示意。
-- 算例是理论模型与示意参数，不替代真实负载压测。
-- 配图排版引擎不在本仓库里，渲染好的 SVG 已全部提交。
+- 所有事实只用公开来源。「公开事故」标【公开事故】并附复盘或通告链接；按机制构造的算例标【示意】，参数可由对应算例脚本复算。
+- 算例与布局模型锚定 64 位小端（x86-64 / AArch64）与 Rust 1.91.1 源码，不替代真实线上负载的基准压测。
+- 版本号与源码路径随 Rust 迭代推进会逐步变化。如发现过期或疏漏，欢迎提 Issue。
 
 ## 许可
 
-[MIT](LICENSE)。正文引用的 RFC、官方博客、论文与公开技术报告，版权归原作者所有。
+[MIT](LICENSE)。文中引用的官方文档、RFC、论文与公开技术复盘，版权归原作者所有。

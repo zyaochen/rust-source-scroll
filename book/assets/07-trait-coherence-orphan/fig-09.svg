@@ -84,7 +84,7 @@
 <text x="471.0" y="423.0" font-size="12.2" fill="#2B2D42">12 个下游服务爆 E0119；重叠核验</text>
 <text x="471.0" y="441.0" font-size="12.2" fill="#2B2D42">对 806-&gt;1010 (+25.3%)</text>
 <path d="M 704.3 407.8 C 703.9 429.8, 704.7 452.2, 704.1 473.8" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
-<text x="714.0" y="423.0" font-size="12.2" fill="#2B2D42">RFC 1105 / RFC 2451 明确列为</text>
+<text x="714.0" y="423.0" font-size="12.2" fill="#2B2D42">RFC 1023 / RFC 2451 明确列为</text>
 <text x="714.0" y="441.0" font-size="12.2" fill="#2B2D42">Major 破坏性变更</text>
 <path d="M 947.5 407.8 C 947.1 429.8, 946.5 452.2, 946.8 474.0" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="957.0" y="423.0" font-size="12.2" fill="#2B2D42">发布前跑 cargo-semver-checks</text>

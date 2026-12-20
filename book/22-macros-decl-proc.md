@@ -159,7 +159,7 @@ Rust 1.91.1 的 `compiler/rustc_span/src/span_encoding.rs` 把 16 B `SpanData`�
 
 ### 3.1 `proc_macro` 独立编译与 40 B C-ABI `Buffer` RPC 桥
 
-声明 `[lib] proc-macro = true` 后，Cargo 按宿主机架构编译共享动态库（`.so`/`.dylib`/`.dll`），由 `rustc` 在宏展开期经 `dlopen` 载入执行。为屏蔽编译动态库与加载它的 `rustc` 之间潜在的 Rust ABI 差异（如编译器自举 `stage0`/`stage1` 互调），`library/proc_macro/src/bridge/mod.rs`（Rust 1.91.1）在核心模块加 `#![deny(unsafe_code)]`/`#![forbid(unsafe_code)]` 并构建了 C-ABI RPC 桥：
+声明 `[lib] proc-macro = true` 后，Cargo 按宿主机架构编译共享动态库（`.so`/`.dylib`/`.dll`），由 `rustc` 在宏展开期经 `dlopen` 载入执行。为屏蔽编译动态库与加载它的 `rustc` 之间潜在的 Rust ABI 差异（如编译器自举 `stage0`/`stage1` 互调），`library/proc_macro/src/bridge/mod.rs`（Rust 1.91.1）以模块级 `#![deny(unsafe_code)]` 叠加子模块 `#[forbid(unsafe_code)]` 构建了 C-ABI RPC 桥：
 
 - **40 B `#[repr(C)] Buffer`**：位于 `bridge/buffer.rs`，含 5 个 64 位字段（`data`、`len`、`capacity`、`reserve: extern "C" fn`、`drop: extern "C" fn`，`calc/22.py` 核对严格 40 B），确保谁分配就由谁的分配器扩容释放。
 - **两类整型句柄与 `with_api!` 编解码**：`TokenStream`/`FreeFunctions` 归 `'owned` 句柄，`Span`/`Symbol` 归 `'interned` 句柄。客户端仅持整型 ID，调用 `into_trees`/`Span::join` 时经 `BridgeConfig` 的 C 闭包 `dispatch` 序列化发回 `proc_macro_server.rs` 同步取回结果。
@@ -320,7 +320,7 @@ $$
 
 `matklad`（2020）在《Three Architectures for a Responsive IDE》指出，按文件并行的 Map-Reduce 索引挡不住 `bitflags!` 跨文件展开新类型，而 C++ 头文件快照不适用于多文件 crate 且宏展开与名称解析定点耦合的 Rust [[25]](https://rust-analyzer.github.io/blog/2020/07/20/three-architectures-for-responsive-ide.html)。因此 `rust-analyzer` 放弃复用批处理导向的 `rustc` 内部接口，改用三层自建架构 [[26]](https://github.com/rust-lang/rust-analyzer/blob/master/docs/book/src/contributing/architecture.md)：`rowan` 无损容错红绿语法树（`crates/syntax`）；`salsa` 细粒度增量查询加 `ItemTree` 防火墙（编辑函数体不触发全 crate 宏重展开）；以及双轨宏引擎——声明宏由 `crates/mbe` 在进程内毫秒级增量展开，过程宏则隔进随 `rustc` 工具链分发的独立子进程 `proc-macro-srv-cli` 经 IPC 通信，防坏宏 panic 或 segfault 拖垮整个 IDE。
 
-![声明宏、三类过程宏与 build.rs 六维横向对照](assets/22-macros-decl-proc/fig-07.svg)
+![声明宏、三类过程宏与 build.rs 五维横向对照](assets/22-macros-decl-proc/fig-07.svg)
 
 选型阶梯清晰：优先 Trait/泛型/`const fn`；固定模板且不读结构体字段选无递归 `macro_rules!`；外部 Proto/OpenAPI/SQL 架构批量生成走 `build.rs`（详见 [RS-21](./21-cargo-crates-mvs.md)）；仅在需要字段反射、属性重写或复杂内嵌 DSL 时编写 `proc-macro` crate。
 
@@ -342,7 +342,7 @@ $$
 ### 5.2 【公开事故】`zerovec-derive` 布局重排内存破坏（2024-07）与 `better-macro` 编译期执行（2021-07）
 
 - **时间与症状**：2024 年 7 月 1 日上报、7 月 8 日发布 `RUSTSEC-2024-0346`：ICU4X 旗下 `zerovec-derive`（`< 0.9.7` 及 `0.10.0–0.10.2`）在 `rustc 1.80.0-beta` 下触发非法内存访问 [[29]](https://rustsec.org/advisories/RUSTSEC-2024-0346.html)。另一起 `RUSTSEC-2021-0077`（`CVE-2021-38196`，2021 年 7 月 26 日）记录伪装包 `better-macro` 在 `better_macro::println` 中演示编译期任意代码执行，运行编译即触发宿主机外部操作 [[30]](https://rustsec.org/advisories/RUSTSEC-2021-0077.html)。
-- **根因**：`zerovec-derive` 生成的结构体仅标 `#[repr(packed)]` 却写出依赖源码字段顺序的 `unsafe` 访问；`rust-lang/rust#125360` 在 Rust 1.80-beta 启动 `#[repr(packed)]` 字段重排优化后，全部调用方安全代码瞬间退化为 UB。`better-macro` 则直指宿主机动态库与 `rustc` 共享操作系统全权限且无沙箱的本质（2026 年 8 月 crates.io 亦出现仿冒 `proc-macro` 命名的恶意投毒包）。
+- **根因**：`zerovec-derive` 生成的结构体仅标 `#[repr(packed)]` 却写出依赖源码字段顺序的 `unsafe` 访问；`rust-lang/rust#125360` 在 Rust 1.80-beta 启动 `#[repr(packed)]` 字段重排优化后，全部调用方安全代码瞬间退化为 UB。`better-macro` 则直指宿主机动态库与 `rustc` 共享操作系统全权限且无沙箱的本质（2026 年 8 月 crates.io 亦出现仿冒 `proc-macro` 命名的恶意投毒包 `proc-macro1` 等，借 `build.rs` 下载恶意载荷）。
 - **处置**：`zerovec-derive` 于 `0.9.7` 和 `0.10.3` 改为 `#[repr(C, packed)]` 锁定字段序；`better-macro` 入库 `cargo audit` 拦截。
 - **遗留与教训**：生成 `unsafe` 的宏需按高危 `unsafe` 源码在 `rustc +beta` 与 Miri 下回归验证；引入三方过程宏的安全审查等级等同于引入 `build.rs`。
 

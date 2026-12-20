@@ -151,7 +151,7 @@ Rust 1.0 仅有单序 `compare_and_swap(current, new, order)`，靠 `strongest_f
 
 ### 2.2 无条件 RMW、`fetch_update` 闭包循环与 Rust 1.91 provenance 指针操作
 
-对于加减、位运算、交换或极值更新，专用 RMW（`fetch_add`/`fetch_sub`/`swap`/`fetch_and`/`or`/`xor`/`nand`、Rust 1.45 稳定的 `fetch_min`/`fetch_max` [[12]](https://releases.rs/docs/1.45.0/)、Rust 1.81 的 `AtomicBool::fetch_not`）在 x86-64 上编译为单条 `LOCK XADD`/`XCHG`，在 ARMv8.1+ LSE 上编译为单条 `LDADDAL`/`SWPAL`，杜绝 CAS 活锁饥饿 [[7]](https://mara.nl/atomics/hardware.html)。
+对于加减、位运算、交换或极值更新，专用 RMW（`fetch_add`/`fetch_sub`/`swap`/`fetch_and`/`or`/`xor`/`nand`、Rust 1.45 稳定的 `fetch_min`/`fetch_max` [[12]](https://releases.rs/docs/1.45.0/)、Rust 1.81 的 `AtomicBool::fetch_not`）会尽量映射到硬件单指令：x86-64 上仅 `fetch_add`/`fetch_sub`（`LOCK XADD`）与 `swap`（`XCHG`）原生返回旧值，`fetch_and`/`or`/`xor` 在需要旧值时以及 `fetch_nand`/`fetch_min`/`fetch_max` 仍编译为 `LOCK CMPXCHG` 循环；ARMv8.1+ LSE 则进一步提供 `LDADD*`、`SWP*`、位运算（`LDSET*`/`LDCLR*`/`LDEOR*`）与极值（`LDSMIN*`/`LDSMAX*` 等）单指令（`fetch_nand` 仍需循环），大幅减少争用重试 [[7]](https://mara.nl/atomics/hardware.html)。
 
 需要条件更新时，Rust 1.45 稳定的 `fetch_update`（Rust 1.53 补齐 `AtomicBool` 与 `AtomicPtr`）在 `atomic.rs` 第 3379–3392 行就是一层标准弱 CAS 循环 [[9]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/sync/atomic.rs)[[12]](https://releases.rs/docs/1.45.0/)：
 
@@ -345,7 +345,7 @@ Linux 下 Rust 1.62+ 的 `std::sync::Mutex` 已是 4 B 内联三态 futex 状态
 ### 5.3 【公开事故】LLVM AArch64 LSE `SWP` 死寄存器优化破坏 `DMB LD` 内存序（`llvm#102139`，2023-10～2024-08）
 
 - **时间与症状**：2023 年 10 月上报的 `llvm/llvm-project#68428`（2024 年 8 月 7 日由 PR `#102139` 合并修复进 LLVM 19）揭示了一起影响 Rust 与 C/C++ 的 AArch64 后端误编译：面向 ARMv8.1/v8.2-a LSE 编译 `atomic_exchange`（`swap`）且丢弃返回值时，`-O1` 及以上优化会悄然击穿原有内存屏障序 [[24]](https://github.com/llvm/llvm-project/pull/102139)。
-- **根因**：LLVM 的 `AArch64DeadRegisterDefinition` 遍看到 `SWP`/`SWPL` 目标寄存器未被使用，将其改写为零寄存器 `WZR`/`XZR`。然而 ARMARM DDI 0487K.a §B2.3.7 形式化规定：一条读效应要满足相对后续 `DMB LD`/`DSB LD` 的 `Barrier-ordered-before`，其指令目标寄存器不可为 `WZR` 或 `XZR`——改写为零寄存器后，硬件不再视 `SWP` 参与屏障定序，允许后续存储越障重排 [[24]](https://github.com/llvm/llvm-project/pull/102139)。
+- **根因**：LLVM 的 `AArch64DeadRegisterDefinition` 遍看到 `SWP`/`SWPL` 目标寄存器未被使用，将其改写为零寄存器 `WZR`/`XZR`。然而 ARMARM DDI 0487K.a §B2.3.7 形式化规定：一条读效应要满足相对后续 `DMB LD`/`DSB LD` 的 `Barrier-ordered-before`，其指令目标寄存器不可为 `WZR` 或 `XZR`——改写为零寄存器后，硬件不再视 `SWP` 的读效应参与 `DMB LD` 屏障定序，允许后续访存（如 `#68428` 用例中紧随 `DMB ISHLD` 之后的 `LDR` 加载）越障重排 [[24]](https://github.com/llvm/llvm-project/pull/102139)。
 - **处置**：PR `#102139` 将 `SWP[L](B|H|W|X)` 加入 `atomicReadDroppedOnZero` 保护清单，禁止改写为零寄存器，随 LLVM 19 修复并进入后续 `rustc` 工具链 [[24]](https://github.com/llvm/llvm-project/pull/102139)。
 - **遗留与教训**：即便上层 Rust 源码内存序无懈可击，启用 `+lse` 等后端特性时仍需保持工具链更新，并对无锁热路径抽查真实机器码。
 

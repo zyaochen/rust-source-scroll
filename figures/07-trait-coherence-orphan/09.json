@@ -52,7 +52,7 @@
       "cells": [
         "上游 0.2.1 新增 impl<T: Serialize> WireCodec for T",
         "12 个下游服务爆 E0119；重叠核验对 806->1010 (+25.3%)",
-        "RFC 1105 / RFC 2451 明确列为 Major 破坏性变更",
+        "RFC 1023 / RFC 2451 明确列为 Major 破坏性变更",
         "发布前跑 cargo-semver-checks 拦截非主版本 blanket impl"
       ]
     }

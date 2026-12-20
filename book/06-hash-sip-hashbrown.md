@@ -256,7 +256,7 @@ self.set_ctrl(index, ctrl);
 ### 4.1 四大主流哈希器的设计谱系与隐蔽前提
 
 1. **`std::hash::RandomState`（SipHash-1-3）**：16 B 状态，零依赖，每表递进 128 位 OS 熵。8 B `u64` 需 70 ARX、256 B URL 需 504 ARX，公网不可信键的默认防线 [[3]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/hash/sip.rs)[[6]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/collections/hash/map.rs)。
-2. **`foldhash`（`hashbrown 0.15` 新默认）**：Orson Peters 设计，借 128 位宽乘法高低位折叠混洗，16 B 状态（分 `fast` / `quality` 两档）。作者明确将其界定为「非密码学、最小 DoS 抵抗（minimally DoS-resistant）」，不适合可被攻击者长期探测逆向种子的公网服务 [[26]](https://github.com/orlp/foldhash)。
+2. **`foldhash`（`hashbrown 0.15` 新默认）**：Orson Peters 设计，借 128 位宽乘法高低位折叠混洗，8 B 状态（`per_hasher_seed: u64` 配零大小 `GlobalSeed`，使 `HashMap` 栈占 40 B；分 `fast` / `quality` 两档）。作者明确将其界定为「非密码学、最小 DoS 抵抗（minimally DoS-resistant）」，不适合可被攻击者长期探测逆向种子的公网服务 [[26]](https://github.com/orlp/foldhash)。
 3. **`aHash`**：`hashbrown 0.14` 及以前默认，借 AES-NI / ARMv8 AES 硬件轮函数提速长字符串，但 `BuildHasher` 占 32 B（是 `RandomState` 的 2 倍），且标准 Linux x86_64 编译默认**不开启** `+aes`，未传 `RUSTFLAGS="-C target-feature=+aes"`（或 `target-cpu=native`）时静默退回软件乘法 [[27]](https://github.com/tkaitchuck/aHash)。
 4. **`rustc-hash` v2（`FxHashMap`）**：旧 `fxhash` crate 已于 2025 年 9 月被 `RUSTSEC-2025-0057` 标为停止维护，建议迁至 `rustc-hash` [[25]](https://rustsec.org/advisories/RUSTSEC-2025-0057.html)。`rustc-hash` v2 由 Orson Peters 改写为多项式 + 单次位旋转配 wyhash 风格切片压缩，默认 0 B 零随机完全确定性 [[28]](https://github.com/rust-lang/rustc-hash)——短整型极快，但零抗 HashDoS 且易触同序反序列化退化。
 

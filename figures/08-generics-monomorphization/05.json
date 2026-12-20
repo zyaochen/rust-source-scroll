@@ -23,8 +23,8 @@
   ],
   "side_notes": [
     {
-      "title": "Rust 1.84 正名",
-      "text": "lang-team#286 将 object safety 更名为 dyn compatibility；只允许 1 个主特征 + 任意个 auto trait（如 Send + Sync）。",
+      "title": "Rust 1.83 正名",
+      "text": "lang-team#286 将 object safety 更名为 dyn compatibility；至多允许 1 个主特征 + 任意个 auto trait（如 Send + Sync）。",
       "tone": "blue"
     }
   ],

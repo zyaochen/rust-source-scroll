@@ -22,10 +22,10 @@
       "tone": "blue"
     },
     {
-      "era": "Rust 1.84 – 1.91",
+      "era": "Rust 1.83 – 1.91",
       "title": "dyn 兼容正名与 Trait 上转",
       "problem": "「对象安全」易混内存安全；dyn 子特征无法直接转为父特征或 Any",
-      "breakthrough": "1.84 正名 dyn compatibility；1.86 稳定 trait upcasting；1.91 移除了实验性 polymorphize",
+      "breakthrough": "1.83 正名 dyn compatibility；1.86 稳定 trait upcasting；1.91 已移除实验性 polymorphize",
       "new_pain": "高阶别名与不合法裸指针 vtable 不变量需 Miri 严守",
       "tone": "green"
     }

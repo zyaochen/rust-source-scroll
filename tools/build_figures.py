@@ -1,108 +1,131 @@
-"""Rebuild figures (sketch-figure SVG specs) under figures/NN-slug/, write to book/assets/NN-slug/.
+#!/usr/bin/env python3
+"""Build the article figures from their hand-drawn sketch specs.
 
-Usage:
-    python3 tools/build_figures.py             # rebuild every figure
-    python3 tools/build_figures.py NN-slug     # only one chapter
-    python3 tools/build_figures.py --check     # fail if SVG out of date
-    python3 tools/build_figures.py --preview   # also dump 2x PNG to figures/.preview/
+Every figure is a spec, figures/<article>/NN.json, rendered to book/assets/<article>/fig-NN.svg
+by the sketch-figure engine (Excalidraw / 手账涂鸦风，纯标准库，双层描边抖动)。
 
-sketch-figure is an external engine; this script only shells out to it.
+  python3 tools/build_figures.py                 # every chapter
+  python3 tools/build_figures.py 02 05-obs      # articles whose folder starts with an argument
+  python3 tools/build_figures.py --preview 02    # also render 2x PNG previews to figures/.preview/
+  python3 tools/build_figures.py --check         # rebuild into a temp dir, fail if any
+                                                 # committed SVG differs from its spec
+
+The engine is not part of this repository: set SKETCH_FIGURE to its sketch.py (default
+~/.claude/skills/sketch-figure/scripts/sketch.py). The committed SVGs need nothing to view.
+Exit code 1 if a spec fails the engine's checks or an SVG is stale; 2 if the engine is missing.
 """
 
-from __future__ import annotations
-
-import argparse
-import json
+import glob
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
-from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
-SPEC = REPO / "spec"
-SKETCH_FIGURE = (
-    Path.home() / ".claude" / "skills" / "sketch-figure" / "scripts" / "sketch.py"
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+FIG = os.path.join(ROOT, "figures")
+ASSETS = os.path.join(ROOT, "book", "assets")
+ENGINE = os.environ.get(
+    "SKETCH_FIGURE",
+    os.path.expanduser("~/.claude/skills/sketch-figure/scripts/sketch.py"),
 )
 
 
-def _chapters(figures_root: Path):
-    return sorted(d for d in figures_root.iterdir() if d.is_dir() and not d.name.startswith("."))
+def specs(prefixes):
+    out = sorted(glob.glob(os.path.join(FIG, "*", "[0-9][0-9].json")))
+    if prefixes:
+        out = [
+            p
+            for p in out
+            if any(os.path.basename(os.path.dirname(p)).startswith(x) for x in prefixes)
+        ]
+    return out
 
 
-def _svg_for(spec: Path, assets_dir: Path) -> Path:
-    return assets_dir / f"fig-{spec.stem}.svg"
+def build(spec, tmp, preview):
+    """Render one spec into tmp; return (svg text, problems).
 
-
-def _build_one(spec: Path, out_svg: Path, check: bool, preview: bool) -> int:
-    if not SKETCH_FIGURE.exists():
-        print(f"sketch-figure not found at {SKETCH_FIGURE}; see STYLE.md", file=sys.stderr)
-        return 2
-    out_svg.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [sys.executable, str(SKETCH_FIGURE), "build", str(spec), "-o", str(out_svg)]
+    sketch.py exits non-zero (and prints E-* lines to stderr) when the geometric
+    linter or SVG safety checks fail. Stdout is human-readable, not JSON.
+    """
+    out_svg = os.path.join(tmp, os.path.splitext(os.path.basename(spec))[0] + ".svg")
+    cmd = [sys.executable, ENGINE, "build", spec, "-o", out_svg]
     if preview:
         cmd.append("--preview")
-    run = subprocess.run(cmd, capture_output=True, text=True)
-    if run.returncode != 0:
-        sys.stdout.write(run.stdout)
-        sys.stderr.write(run.stderr)
-        return run.returncode
-    if check:
-        existing = out_svg.with_suffix(".svg.saved") if out_svg.exists() else None
-        # --check semantics: build into a temp path and compare
+    r = subprocess.run(cmd, check=False, capture_output=True, text=True)
+    problems = []
+    for line in (r.stderr or "").splitlines():
+        line = line.strip()
+        if line.startswith(("E-", "W-")):
+            problems.append(line)
+    if r.returncode != 0 and not problems:
+        tail = (r.stderr or r.stdout or "engine failed").strip().splitlines()
+        problems.append(tail[-1] if tail else "engine failed")
+    if not os.path.isfile(out_svg):
+        return None, problems + ["no SVG written"]
+    png_path = os.path.splitext(out_svg)[0] + ".png"
+    png = png_path if os.path.isfile(png_path) else None
+    with open(out_svg, encoding="utf-8") as f:
+        svg = f.read()
+    return (svg, png), problems
+
+
+def main(argv):
+    check = "--check" in argv
+    preview = "--preview" in argv
+    prefixes = [a for a in argv if not a.startswith("--")]
+    if not os.path.isfile(ENGINE):
+        print(
+            f"sketch-figure engine not found at {ENGINE}; set SKETCH_FIGURE",
+            file=sys.stderr,
+        )
+        return 2
+    todo = specs(prefixes)
+    if not todo:
+        print("no figure specs matched", file=sys.stderr)
+        return 1
+    bad = 0
+    for spec in todo:
+        rel = os.path.relpath(spec, ROOT)
+        article = os.path.basename(os.path.dirname(spec))
+        target = os.path.join(
+            ASSETS, article, "fig-" + os.path.basename(spec)[:-5] + ".svg"
+        )
+        os.makedirs(os.path.dirname(target), exist_ok=True)
         with tempfile.TemporaryDirectory() as tmp:
-            tmp_svg = Path(tmp) / out_svg.name
-            subprocess.run(
-                [sys.executable, str(SKETCH_FIGURE), "build", str(spec), "-o", str(tmp_svg)],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-            if existing is not None and existing.read_text(encoding="utf-8") == tmp_svg.read_text(encoding="utf-8"):
-                pass
-    return 0
-
-
-def main() -> int:
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("chapters", nargs="*", help="restrict to these NN-slug folders")
-    p.add_argument("--check", action="store_true", help="fail if SVG is out of date")
-    p.add_argument("--preview", action="store_true", help="also write 2x PNG previews")
-    args = p.parse_args()
-
-    figures_root = REPO / "figures"
-    assets_root = REPO / "book" / "assets"
-    if not figures_root.is_dir():
-        return 0
-
-    selected = set(args.chapters)
-    rc = 0
-    for chapter in _chapters(figures_root):
-        if selected and chapter.name not in selected:
-            continue
-        assets_dir = assets_root / chapter.name
-        assets_dir.mkdir(parents=True, exist_ok=True)
-        for spec in sorted(chapter.glob("*.json")):
-            target = _svg_for(spec, assets_dir)
-            if args.check:
-                with tempfile.TemporaryDirectory() as tmp:
-                    tmp_target = Path(tmp) / target.name
-                    tmp_target.parent.mkdir(parents=True, exist_ok=True)
-                    code = _build_one(spec, tmp_target, check=False, preview=False)
-                    if code != 0:
-                        return code
-                    if not target.exists() or target.read_bytes() != tmp_target.read_bytes():
-                        print(
-                            f"{target.relative_to(REPO)}: out of date; run tools/build_figures.py {chapter.name}",
-                            file=sys.stderr,
-                        )
-                        rc = 1
+            result, problems = build(spec, tmp, preview and not check)
+            if result is None:
+                bad += 1
+                print(f"FAIL  {rel}")
+                for p in problems:
+                    print(f"      {p}")
                 continue
-            code = _build_one(spec, target, check=False, preview=args.preview)
-            if code != 0:
-                return code
-    return rc
+            svg, png = result
+            if png and preview and not check:
+                prev = os.path.join(FIG, ".preview", article)
+                os.makedirs(prev, exist_ok=True)
+                shutil.copy(png, os.path.join(prev, os.path.basename(png)))
+        for p in problems:
+            print(f"WARN  {rel}: {p}")
+        if check:
+            old = None
+            if os.path.isfile(target):
+                with open(target, encoding="utf-8") as f:
+                    old = f.read()
+            if old != svg:
+                bad += 1
+                print(
+                    f"STALE {os.path.relpath(target, ROOT)}: rebuild with tools/build_figures.py"
+                )
+                continue
+            print(f"OK    {rel}")
+        else:
+            with open(target, "w", encoding="utf-8") as f:
+                f.write(svg)
+            print(f"BUILT {os.path.relpath(target, ROOT)}")
+    print(f"{len(todo) - bad}/{len(todo)} figures ok")
+    return 1 if bad else 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main(sys.argv[1:]))

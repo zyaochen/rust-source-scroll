@@ -176,7 +176,7 @@ impl<F> MustNotImplDrop for CountingFuture<F> {}
 
 `pin-project-lite` 文档直言两版生成的代码体量几乎一致，选用 `pin-project-lite` 的唯一优势是免引过程宏依赖链；若依赖树本就含 `syn`/`quote`/`proc-macro2`，选用 `pin-project` 可直接获益于清晰报错、元组结构体/枚举支持与 `UnsafeUnpin` 自定义 `Unpin` [[15]](https://github.com/taiki-e/pin-project-lite)[[16]](https://github.com/taiki-e/pin-project)。
 
-早期的 `pin-utils`（`pin_mut!`、`unsafe_pinned!`、`unsafe_unpinned!`）已于 2026 年 10 月 1 日在 `0.1.1` 后归档；RustSec 于 11 月 5 日发布 `RUSTSEC-2026-0441`，指引统一迁移至 Rust 1.68+ 的 `core::pin::pin!` 与 `pin-project` / `pin-project-lite` [[26]](https://rustsec.org/advisories/RUSTSEC-2026-0441.html)。更长期方向上，withoutboats 于 2024 年 7 月提出《Pinned places》，探索把固定升为类似 `mut` 的 place 修饰符（`&pin mut T`）以原生支持隐式重借用与安全字段投影 [[23]](https://without.boats/blog/pinned-places/)；截至 Rust 1.91.1 该方向仍在提案期，稳定版仍以 `core::pin::pin!` 配投影宏为主力。
+早期的 `pin-utils`（`pin_mut!`、`unsafe_pinned!`、`unsafe_unpinned!`）已于 2026 年 10 月 1 日在 `0.1.1` 后归档；RustSec 于 11 月 5 日发布 `RUSTSEC-2026-0441`，指引统一迁移至 Rust 1.68+ 的 `core::pin::pin!` 与 `pin-project` / `pin-project-lite` [[26]](https://rustsec.org/advisories/RUSTSEC-2026-0441.html)。更长期方向上，withoutboats 于 2024 年 7 月提出《Pinned places》，探索把固定升为类似 `mut` 的 place 修饰符（如 `let pinned mut` 与 `&pinned mut self`）以原生支持隐式重借用与安全字段投影 [[23]](https://without.boats/blog/pinned-places/)；截至 Rust 1.91.1 该方向仍在提案期，稳定版仍以 `core::pin::pin!` 配投影宏为主力。
 
 ![五种 Pin 投影与自引用路线对照：安全与代价取舍](assets/12-pin-project-self-referential/fig-05.svg)
 
@@ -268,7 +268,7 @@ impl !UnsafeUnpin for PhantomPinned {} // 向后兼容既有 PhantomPinned
 
 `tokio::io::AsyncRead` 定义 `fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>>`。该签名面向所有 I/O 组合器（缓冲、压缩、TLS 握手状态机），它们内部常含 `!Unpin` 字段，需依赖 `Pin<&mut Self>` 保证轮询期间地址稳定。
 
-但具体到底层的 `tokio::net::UnixStream`（以及 `TcpStream`、`File`），官方文档显示其直接满足 `AsyncRead`、`AsyncWrite` 与 `Unpin` [[19]](https://docs.rs/tokio/latest/tokio/net/struct.UnixStream.html)：内部只保存封装文件描述符的 `mio` 句柄与指向堆上 reactor 注册项的 `Arc<ScheduledIo>`、`Arc<Handle>`，移动结构体绝不会移动内核套接字或堆状态。正因 `UnixStream: Unpin`，`AsyncReadExt` 的 `.read()` / `.read_exact()` 方法在 `where Self: Unpin` 约束下内部零成本调用 `Pin::new(&mut self)` 转发给 `poll_read`。仅当外层封装了含 `!Unpin` 状态机的适配器或擦除成 `Pin<Box<dyn AsyncRead>>` 时，才需要显式固定。
+但具体到底层的 `tokio::net::UnixStream`（以及 `TcpStream`），官方文档显示其直接满足 `AsyncRead`、`AsyncWrite` 与 `Unpin` [[19]](https://docs.rs/tokio/latest/tokio/net/struct.UnixStream.html)：内部经 `PollEvented` 保存封装文件描述符的 `mio` 句柄与 reactor `Registration`（含 `Arc<ScheduledIo>` 与 `scheduler::Handle`），移动结构体绝不会移动内核套接字或堆状态（`tokio::fs::File` 同样实现 `Unpin`，内部则以 `Arc<std::fs::File>` 配阻塞线程池实现）。正因 `UnixStream: Unpin`，`AsyncReadExt` 的 `.read()` / `.read_exact()` 方法在 `where Self: Unpin` 约束下内部零成本调用 `Pin::new(&mut self)` 转发给 `poll_read`。仅当外层封装了含 `!Unpin` 状态机的适配器或擦除成 `Pin<Box<dyn AsyncRead>>` 时，才需要显式固定。
 
 ### 4.2 `Stream`（`AsyncIterator`）与 `Iterator` 的对偶：`poll_next` 与 RFC 2996 争议
 

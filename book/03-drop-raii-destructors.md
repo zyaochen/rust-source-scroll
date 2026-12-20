@@ -284,7 +284,7 @@ RustSec 历年内存破坏通告反复指向同一根因：容器手动管理内
 
 ### 5.2 【公开事故】`crossbeam` 漏用 `ManuallyDrop`（`RUSTSEC-2018-0009`）与 `smallvec` 展开双释放（`RUSTSEC-2018-0003`）
 
-- **时间与症状**：2018 年 7 月 19 日上报 `smallvec` `RUSTSEC-2018-0003`（`CVE-2018-20991`，CVSS 9.8，影响 `>= 0.3.2, < 0.6.3`） [[27]](https://rustsec.org/advisories/RUSTSEC-2018-0003.html)；2018 年 12 月 9 日上报 `crossbeam` `RUSTSEC-2018-0009`（`CVE-2018-20996`，CVSS 9.8，影响 `0.4.0`） [[28]](https://rustsec.org/advisories/RUSTSEC-2018-0009.html)。
+- **时间与症状**：2018 年 7 月 19 日上报 `smallvec` `RUSTSEC-2018-0003`（`CVE-2018-20991`，CVSS 9.8，影响 `0.3.2–0.3.3`、`0.4.0–0.4.4`、`0.5.0` 与 `0.6.0–0.6.2`） [[27]](https://rustsec.org/advisories/RUSTSEC-2018-0003.html)；2018 年 12 月 9 日上报 `crossbeam` `RUSTSEC-2018-0009`（`CVE-2018-20996`，CVSS 9.8，影响 `0.4.0`） [[28]](https://rustsec.org/advisories/RUSTSEC-2018-0009.html)。
 - **根因**：`crossbeam` 的 `MsQueue`/`SegQueue` 弹出元素后未将节点槽位包进 `ManuallyDrop<T>`，导致 epoch 回收器释放节点时自动 drop glue 二次调用元素析构；`smallvec` 的 `SmallVec::insert_many` 在迭代搬移期间向量长度处于不一致状态，`Iterator::next` 触发 panic 时栈展开对同值两份副本各跑一次 `Drop`。
 - **处置**：`crossbeam >= 0.4.1` 将队列槽位统一包入 `ManuallyDrop<T>` 切断自动析构；`smallvec >= 0.6.3`（并反向移植至 `^0.3.4`/`^0.4.5`/`^0.5.1`）延迟更新长度，采用泄漏放大原则——迭代器 panic 时宁泄漏部分元素也绝不双释放。
 - **遗留与教训**：逻辑移出但物理槽位尚存的结构一律用 `ManuallyDrop`/`MaybeUninit` 剥离自动 drop glue；搬移过程中容器长度只能覆盖无重复副本的安全子集。
@@ -363,7 +363,7 @@ RustSec 历年内存破坏通告反复指向同一根因：容器手动管理内
 
 [9] Felix S. Klock II. Rust RFC 1327: Dropck param eyepatch (2015) [https://rust-lang.github.io/rfcs/1327-dropck-param-eyepatch.html](https://rust-lang.github.io/rfcs/1327-dropck-param-eyepatch.html)
 
-[10] Aria Beingessner. Rust RFC 1857: Stabilize drop order (2017) [https://rust-lang.github.io/rfcs/1857-stabilize-drop-order.html](https://rust-lang.github.io/rfcs/1857-stabilize-drop-order.html)
+[10] Adolfo Ochagavía. Rust RFC 1857: Stabilize drop order (2017) [https://rust-lang.github.io/rfcs/1857-stabilize-drop-order.html](https://rust-lang.github.io/rfcs/1857-stabilize-drop-order.html)
 
 [11] Ralf Jung. Rust RFC 3336: MaybeDangling (2022) [https://rust-lang.github.io/rfcs/3336-maybe-dangling.html](https://rust-lang.github.io/rfcs/3336-maybe-dangling.html)
 

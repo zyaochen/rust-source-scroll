@@ -6,7 +6,7 @@
 > - 访问结构体单字段的 `move` 闭包从 Edition 2018 升至 2021 后栈体积缩减 10.0×，但包裹裸指针的 `Send` 包装器却编译失败，或锁守卫提前析构；
 > - 遍历 4 段拼接切片或 `BufReader::bytes()` 时，`for x in iter` 比 `.for_each()` 或块读取慢数倍乃至 20×；
 > - `Vec<u64>` 原地收集在 Release 下零分配，换一个适配器或改成 `Box<dyn Fn>` 后吞吐退化 14.0× 并多出 19 次扩容；
-> - 零 `unsafe` 代码在 Rust 1.53 及之前凭 `peek().clone().collect()` 即可堆越界写，或借 `Fuse` 协变强转命中 `intrinsics::unreachable()` UB。
+> - 零 `unsafe` 代码在 Rust 1.52 及之前凭 `peek().clone().collect()` 即可堆越界写，或借 `Fuse` 协变强转命中 `intrinsics::unreachable()` UB。
 >
 > 使用方式：第 1 章剖析闭包与分离捕获；第 2 章拆解 `for` 脱糖与 `try_fold`；第 3 章验证单态化与原地收集；第 4 章追踪 `let-else` 与 `AsyncFn*`；第 5 章复盘公开事故与迁移推演。值班排障翻到第 6 章。文中公开资料核对于 2026 年 12 月。
 
@@ -14,7 +14,7 @@
 
 - **闭包展开为唯一匿名结构，捕获强度沿四级单调格推导**：`library/core/src/ops/function.rs`（Rust 1.91.1）定义 `Fn: FnMut: FnOnce` 继承链并经 `extern "rust-call"` 调用 [[15]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/ops/function.rs)；`compiler/rustc_hir_typeck/src/upvar.rs` 沿 `ImmBorrow < UniqueImmBorrow < MutBorrow < ByValue` 推导捕获，无捕获闭包占 0 B（ZST），可强转为 8 B 函数指针 [[16]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_hir_typeck/src/upvar.rs)。
 - **Edition 2021 落地 RFC 2229 分离捕获，缩减体积同时可能改写析构序与 `Send`**：Rust 1.56 起按路径粒度捕获字段，80 B 结构体单读 8 B 字段的 `move` 闭包压至 8 B（10.0×，-90.0%） [[6]](https://rust-lang.github.io/rfcs/2229-capture-disjoint-fields.html)[[11]](https://blog.rust-lang.org/2021/10/21/Rust-1.56.0/)；若改写析构顺序或 `Send`/`Sync` 派生，`cargo fix --edition` 自动插入 `let _ = &a;` 哑绑定兜底 [[2]](https://doc.rust-lang.org/edition-guide/rust-2021/disjoint-capture-in-closures.html)。
-- **`for` 脱糖为外部 `next()`，内部迭代 `try_fold()` 消去组合子逐项分支**：`lower_expr_for` 将 `for` 展开为 `IntoIterator` 加 `loop { match next() }` [[17]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_ast_lowering/src/expr.rs)。Rust 1.27 稳定 `try_fold` 后，4 段 `Chain` 遍历 1,000,000 项可将状态检查从 4,000,000 压至 1,000,004 次（-75.0%）；`Filter::count` 特化为无分支 `map(p as usize).sum()` [[9]](https://blog.rust-lang.org/2018/06/21/Rust-1.27/)[[19]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/iter/adapters/filter.rs)。仅走 `next()` 的 `Read::bytes()` 在 `perf-book#69` 慢于手动块读 20×，PR `#116651` 将耗时从 320 ms 压至 140 ms（-56.2%，2.29×） [[26]](https://github.com/rust-lang/rust/pull/116651)。
+- **`for` 脱糖为外部 `next()`，内部迭代 `try_fold()` 消去组合子逐项分支**：`lower_expr_for` 将 `for` 展开为 `IntoIterator` 加 `loop { match next() }` [[17]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_ast_lowering/src/expr.rs)。Rust 1.27 稳定 `try_fold` 后，4 段 `Chain` 遍历 1,000,000 项可将状态检查从 4,000,000 压至 1,000,004 次（-75.0%）；`Filter::count` 特化为无分支 `map(p as usize).sum()` [[9]](https://blog.rust-lang.org/2018/06/21/Rust-1.27/)[[19]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/iter/adapters/filter.rs)。仅走 `next()` 的 `Read::bytes()` 在 `perf-book#69` 慢于手动块读 20×，最初 PR `#116651` 试探将其从 320 ms 压至 140 ms 后因实现缺陷关闭未合入，最终由 Rust 1.75 的 PR `#116775` / `#116785` 通过内联与 `BufReader` 特化压至 70 ms [[26]](https://github.com/rust-lang/rust/pull/116651)。
 - **零开销 `collect` 依托三级特化，动态擦除与特化漏洞划出双边界**：Rust Book 13.4 检索基准中迭代器链（19.23 ms）与手写 `for`（19.62 ms）仅差 -2.0% [[1]](https://doc.rust-lang.org/book/ch13-04-performance.html)。收集 1,000,000 个 `u64`（7.63 MiB）时，`TrustedLen` 将泛用回退的 19 次扩容与 8.00 MiB 重分配拷贝压至 1 次分配，`InPlaceIterable` 实现 0 新分配与 7.63 MiB 峰值内存 [[18]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/iter/traits/marker.rs)[[21]](https://github.com/rust-lang/rust/blob/1.91.1/library/alloc/src/vec/in_place_collect.rs)。反之，`Box<dyn Fn>` 阻断内联与 SIMD（10M 算例 35.0 ms vs 2.5 ms，慢 14.0×）；2021 年 `rust#85322` 与 `rust#85863/#85873` 也暴露出标准库特化在纯安全代码下被击穿的风险 [[22]](https://github.com/rust-lang/rust/issues/85322)[[23]](https://github.com/rust-lang/rust/issues/85863)。
 - **`let-else`（Rust 1.65）以 MIR 先降级 `else(!)` 扁平化控制流并提早释锁**：RFC 3137 引入可反驳模式 `let` 绑定并要求 `else` 发散 [[7]](https://rust-lang.github.io/rfcs/3137-let-else.html)[[12]](https://blog.rust-lang.org/2022/11/03/Rust-1.65.0/)；`rustc_mir_build` 将 `else` 置于外层作用域且先释放初始化临时值，规避 `if let` 延长 `MutexGuard` 死锁。
 
@@ -181,7 +181,7 @@ fn count(self) -> usize {
 }
 ```
 
-当谓词真假难以预测时，常规条件分支易触发处理器分支误预测惩罚；改写为 `predicate(&x) as usize` 累加后，LLVM 直接生成无分支 `cmp` + `setcc` + `add` 或 SIMD 掩码计数并精简 IR。与此同时，2020 年 5 月 `PR #72139` 表明内部迭代亦非毫无编译成本：此前默认 `Iterator::fold` 借包装 `Ok(...)` 转发给 `try_fold`，制造了大量冗余 `Result` IR，改回独立 `while let Some(x) = self.next()` 循环后多个 `rustc` 编译基准提速最高 2.0% [[25]](https://github.com/rust-lang/rust/pull/72139)（现仍保留于 Rust 1.91.1 `iterator.rs` 第 2595 行）。
+当谓词真假难以预测时，常规条件分支易触发处理器分支误预测惩罚；改写为 `predicate(&x) as usize` 累加后，LLVM 直接生成无分支 `cmp` + `setcc` + `add` 或 SIMD 掩码计数并精简 IR。与此同时，2020 年 5 月 `PR #72139` 表明内部迭代亦非毫无编译成本：此前默认 `Iterator::fold` 借包装 `Ok(...)` 转发给 `try_fold`，制造了大量冗余 `Result` IR，改回独立 `while let Some(x) = self.next()` 循环后减少了 LLVM IR 生成并加速了多组 `rustc` 编译基准 [[25]](https://github.com/rust-lang/rust/pull/72139)（现仍保留于 Rust 1.91.1 `iterator.rs` 第 2595 行）。
 
 ### 2.3 适配器状态机布局：`Map`、`Filter`、`Fuse`、`Chain` 与 `FlattenCompat`
 
@@ -235,7 +235,7 @@ Bjarne Stroustrup 在 2012 年阐述零开销原则：未用的特性零代价�
 1. **泛用回退**：面对 `size_hint() = (0, Some(upper))` 这类无下界保证的迭代器（如 `Filter`），首项按 `RawVec::MIN_NON_ZERO_CAP`（8 B `u64` 取 4）分配，再倍增扩容。
 2. **`TrustedLen` 精确预分配**：`library/core/src/iter/traits/marker.rs` 定义 `pub unsafe trait TrustedLen: Iterator {}` [[18]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/iter/traits/marker.rs)，担保产出数量严格等于 `size_hint()`（超 `usize::MAX` 时上界 `None`）。`SpecFromIterNested` 直接 `Vec::with_capacity(upper)` 一次分配并省去逐项容量判定；`Skip<I>` 因饱和减法无法还原精确上界而不实现 `TrustedLen`。
 3. **`vec::IntoIter` 直接复原**：未推进或 `len >= cap / 2` 时直接 `ptr::copy` 移至槽首并 `Vec::from_parts` 返回，$`O(1)`$ 零分配。
-4. **`InPlaceIterable` 原地管道收集**：位于 `library/alloc/src/vec/in_place_collect.rs` [[21]](https://github.com/rust-lang/rust/blob/1.91.1/library/alloc/src/vec/in_place_collect.rs)。当源头为 `Vec`/`Box<[T]>`/`BinaryHeap`（`SourceIter`）、适配器实现 `InPlaceIterable` 且满足 `align_of::<T>() >= align_of::<U>()` 时，用裸指针在同一堆块边读 `T` 边写 `U`；叠加 `TrustedRandomAccessNoCoerce` 且无 `Drop` 时，LLVM 在 `opt-level >= 2` 可将循环消解为 $`O(1)`$ 转换。
+4. **`InPlaceIterable` 原地管道收集**：位于 `library/alloc/src/vec/in_place_collect.rs` [[21]](https://github.com/rust-lang/rust/blob/1.91.1/library/alloc/src/vec/in_place_collect.rs)。当源头为 `Vec`/`Box<[T]>`/`BinaryHeap`（`SourceIter`）、适配器实现 `InPlaceIterable`，且 `T`/`U` 均非 ZST 并满足严格对齐相等 `align_of::<T>() == align_of::<U>()` 及步长尺寸约束时，用裸指针在同一堆块边读 `T` 边写 `U`；叠加 `TrustedRandomAccessNoCoerce` 且无 `Drop` 时，LLVM 在 `opt-level >= 2` 可将循环消解为 $`O(1)`$ 转换。
 
 按 `calc/09.py` 复算收集 $`N = 1{,}000{,}000`$ 个 `u64`（纯载荷 7.63 MiB）在三条路径上的分配与内存峰值：
 
@@ -338,7 +338,7 @@ assert!(v.len() <= v.capacity());      // 失败：len == 3 > cap == 2
 ```
 
 - **根因**：`InPlaceIterable` 要求每产出 1 项时底层 `vec::IntoIter` 至少已腾出 1 槽以供就地回写。`Peekable` 有状态且实现 `Clone`：`i.clone()` 调用 `vec::IntoIter::clone()` 仅为剩余未读元素分配容量 2 的新缓冲，却仍保留已缓存的 1 个 `peeked` 元素，随后的 `.collect::<Vec<_>>()` 把 3 项写进容量 2 的堆块造成越界。
-- **处置**：`@the8472` 提交 PR `#85340`（2021 年 5 月 19–20 日合入 `df70463`，标定 Rust 1.54 并回溯稳定轨）移除 `Peekable` 的 `InPlaceIterable`；Rust 1.91.1 `in_place_collect.rs` 第 103–108 行留有 `#85322` 警示说明 [[21]](https://github.com/rust-lang/rust/blob/1.91.1/library/alloc/src/vec/in_place_collect.rs)。
+- **处置**：`@the8472` 提交 PR `#85340`（2021 年 5 月 20 日合入主干 `df70463`，并获批 `beta-accepted` 回溯随 Rust 1.53.0 发布）移除 `Peekable` 的 `InPlaceIterable`；Rust 1.91.1 `in_place_collect.rs` 第 103–108 行留有 `#85322` 警示说明 [[21]](https://github.com/rust-lang/rust/blob/1.91.1/library/alloc/src/vec/in_place_collect.rs)。
 - **遗留与教训**：跨结构体全局不变量的 `unsafe` 优化易被正交 `Clone` 击穿，自定义迭代器需在 Miri 下测「推进 + `clone()` + 收集」。
 
 ### 5.2 【公开事故】`Fuse` 与 `Zip` 协变强转击穿特化触发 `unreachable` UB（2021-05～07，`rust#85863` & `#85873`）
@@ -354,7 +354,7 @@ assert!(v.len() <= v.capacity());      // 失败：len == 3 > cap == 2
 
 - **时间与症状**：Nicholas Nethercote 的两次公开剖析标出了迭代器边界。2020 年 5 月（`PR #72139`），`cargo-llvm-lines` 发现标准库 `Iterator::fold` 转发 `try_fold` 制造大量重复 LLVM IR，拖慢多组 `rustc` 编译基准 [[25]](https://github.com/rust-lang/rust/pull/72139)。2023 年 10 月（`perf-book#69` 与 `PR #116651`），大文件逐字节求和实测显示 `BufReader::new(file).bytes()` 比 `fs::read()` 慢 10×、比手动小缓冲 `Read::read()` 慢 20× [[26]](https://github.com/rust-lang/rust/pull/116651)。
 - **根因**：`PR #72139` 源于冗余转发——`fold` 无需错误短路，却强包 `Result::Ok` 走 `try_fold` 放大泛型 IR。`PR #116651` 源于外部迭代陷阱：`std::io::Bytes<R>` 仅实现 `next()` 而缺 `try_fold()`，每读 1 字节都走完 `BufReader` 边界检查与 `io::Result` 包装。
-- **处置**：`PR #72139`（2020 年 5 月 20 日合入）将 `Iterator::fold` 改回独立 `while let Some(x) = self.next()`，多组 `rustc` 编译基准提速最高 2.0%。`PR #116651`（2023 年 10 月）重写 `Bytes::next` 内部读取，两轮提交将耗时从 320 ms 降至 215 ms（-32.8%），再压至 140 ms（-56.2%，2.29×）；高频 I/O 仍宜按 `BufRead::fill_buf` + `consume` 以切片块推进。
+- **处置**：`PR #72139`（2020 年 5 月 20 日合入）将 `Iterator::fold` 改回独立 `while let Some(x) = self.next()`，减少了冗余 LLVM IR 并加速了多组 `rustc` 编译基准。针对 `Read::bytes()`，`PR #116651`（2023 年 10 月）两轮实验将耗时从 320 ms 压至 215 ms（-32.8%）再至 140 ms（-56.2%，2.29×），但因 `read_exact` 方案缺陷最终关闭未合入，由合入 Rust 1.75 的 `PR #116775`（内联，~330 ms -> ~220 ms）与 `PR #116785`（`BufReader` 特化 `SpecReadByte`，220 ms -> 70 ms）取代；高频 I/O 仍宜按 `BufRead::fill_buf` + `consume` 以切片块推进。
 - **遗留与教训**：I/O 流以切片块为单位迭代；大型仓库定期跑 `cargo-llvm-lines` 监控泛型 IR 膨胀。
 
 ### 5.4 【示意】Edition 2018 升至 Edition 2021 闭包分离捕获双重迁移回归推演
@@ -385,7 +385,7 @@ assert!(v.len() <= v.capacity());      // 失败：len == 3 > cap == 2
 - [ ] **用 `let-else` 消除 `if let` 临时锁延长**：审计全部 `if let ... = *.lock()`（临时锁跨入 `else` 再加同锁阈值 = 0），统一改写 `let-else`。命令：`cargo clippy --all-targets -- -W clippy::manual_let_else && rg -n "if let.*lock\(" src/`。机制：第 4.1/4.2 节 [[7]](https://rust-lang.github.io/rfcs/3137-let-else.html)。
 - [ ] **核查跨 Crate 回调与切片分块**：高频跨 crate 小函数未开 Fat LTO 时加 `#[inline]`；固定分块用 `chunks_exact()` + `remainder()` 替代 `chunks()`。命令：`rg -n "\.chunks\(" src/`。机制：第 3.3 节 [[4]](https://nnethercote.github.io/perf-book/iterators.html)[[5]](https://nnethercote.github.io/perf-book/inlining.html)。
 - [ ] **Miri 验证自定义迭代器与 `unsafe` 特化**：手写 `Iterator`/`Clone`/Nightly `TrustedLen` 需覆盖「半途推进 → `clone()` → `next_back()` → `collect()`」与 panic 展开，UB 阈值 = 0。命令：`cargo +nightly miri test`。事故：`rust#85322` [[22]](https://github.com/rust-lang/rust/issues/85322)、`rust#85863` [[23]](https://github.com/rust-lang/rust/issues/85863)。
-- [ ] **锁定工具链基线与微基准复算**：生产工具链需 >= Rust 1.55（推荐 1.91.1）以越过 `#85322`/`#85863`/`#85873` 修复基线，改动热循环前后跑 Criterion 与 `python3 calc/09.py`。命令：`rustc --version && cargo bench`。
+- [ ] **锁定工具链基线与微基准复算**：生产工具链需 >= Rust 1.56（推荐 1.91.1）以越过 `#85322`（1.53）/`#85863`（1.55）/`#85873`（1.56）全部修复基线，改动热循环前后跑 Criterion 与 `python3 calc/09.py`。命令：`rustc --version && cargo bench`。
 
 ---
 

@@ -1,14 +1,45 @@
 {
   "type": "evolution_chain",
-  "title": "Rust 三个 Edition 把承诺从「安全」推到「异步」",
+  "title": "Rust 四个 Edition 把承诺从「安全」推到「异步与边界收敛」",
   "width": 1300,
   "steps": [
-    { "era": "2015 1.0", "title": "内存安全", "problem": "从零开始的 borrow checker；团队赌 ownership 能进 mainstream", "breakthrough": "move + borrow + lifetime 三件套齐了；RAII 让资源确定性释放", "new_pain": "模块 use 语义歧义（2015 相对路径）", "tone": "amber" },
-    { "era": "2018 1.31", "title": "Edition 2018：NLL + async 预备", "problem": "2015 的词法生命周期逼出大量不必要花括号；async 语法没有关键字", "breakthrough": "NLL 上线（2018 edition 默认）；async/await 关键字进 2018", "new_pain": "async 运行时生态碎片化（tokio / async-std / smol）", "tone": "blue" },
-    { "era": "2021 1.56", "title": "Edition 2021：闭包 disjoint capture", "problem": "闭包按 whole struct 捕获，借用错位；resolver=1 让 features unification 失常", "breakthrough": "闭包 disjoint capture（2021）；IntoIterator for arrays；default resolver=2", "new_pain": "大仓 features 迁移仍需 cargo fix", "tone": "blue" },
-    { "era": "2024 1.85", "title": "Edition 2024：gen blocks、let chains、unsafe attrs", "problem": "迭代器生成器缺原生语法；let chain 串联 if 太累；unsafe attr 边界模糊", "breakthrough": "gen blocks（生成器）、let chains、unsafe attributes 默认 edition=2024", "new_pain": "1.91.1 已默认 edition=2024；大仓迁移按 hyper/serde/futures 主干走", "tone": "green" }
+    {
+      "era": "2015 1.0",
+      "title": "Edition 2015：内存安全基线",
+      "problem": "C/C++ 内存安全靠人工纪律，缺少无 GC 静态检查",
+      "breakthrough": "所有权 + 词法借用 + Send/Sync + RAII Drop 定型",
+      "new_pain": "词法作用域借用过严；模块路径规则易混淆",
+      "tone": "amber"
+    },
+    {
+      "era": "2018 1.31",
+      "title": "Edition 2018：NLL 与 async 保留字",
+      "problem": "词法生命周期逼出冗余花括号；缺异步关键字",
+      "breakthrough": "NLL 上线、async/await 保留字（1.39 稳）、路径简化",
+      "new_pain": "闭包整结构体捕获误锁字段；resolver=1 特性串扰",
+      "tone": "blue"
+    },
+    {
+      "era": "2021 1.56",
+      "title": "Edition 2021：精准捕获 + resolver=2",
+      "problem": "闭包整结构捕获冲突；数组 IntoIterator 历史包袱",
+      "breakthrough": "闭包精准捕获（RFC 2229）、数组迭代、resolver=2",
+      "new_pain": "if let / 尾表达式持锁过晚；unsafe 边界偏松",
+      "tone": "blue"
+    },
+    {
+      "era": "2024 1.85",
+      "title": "Edition 2024：临时量与 unsafe 收紧",
+      "problem": "尾表达式锁守卫悬挂；extern/set_var 缺 unsafe",
+      "breakthrough": "临时量早释放、unsafe extern、RPIT 捕获、gen 保留字",
+      "new_pain": "旧 Cargo 遇 Edition 2024 断 MSRV；基线 Rust 1.91.1",
+      "tone": "green"
+    }
   ],
   "sticky_notes": [
-    { "text": "为什么要升 edition？因为 rustc 可以在保持兼容的前提下让关键词 / 默认行为往前一步；2018 的 use 语义、2021 的 disjoint capture、2024 的 let chains 都是同类诉求", "tone": "purple" }
+    {
+      "text": "Edition（RFC 2052）在前端解析与 HIR 吸收语法差异，MIR 与后端不区分 Edition，跨 crate 可混编。",
+      "tone": "purple"
+    }
   ]
 }

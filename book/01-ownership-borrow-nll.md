@@ -176,7 +176,7 @@ fn append_if_growing(state: &mut Vec<u32>, inputs: &[u32]) {
 }
 ```
 
-RFC 2094 归纳了四类词法痛点：Problem Case #1（局部变量引用提前不再读）、#2（条件分支仅一侧用引用）、#3（条件分支跨函数返回引用，如 `match map.get_mut(&k) { Some(v) => return v, None => { map.insert(...); } }`）以及 #4（嵌套方法调用，归第 4 章 RFC 2025） [[5]](https://rust-lang.github.io/rfcs/2094-nll.html)。按 `calc/01.py` 对比前两类与循环算例的 MIR 活跃点数：
+RFC 2094 归纳了四类词法痛点：Problem Case #1（局部变量引用提前不再读）、#2（条件分支仅一侧用引用）、#3（条件分支跨函数返回引用，如 `match map.get_mut(&k) { Some(v) => return v, None => { map.insert(...); } }`）以及 #4（可变引用变量重赋，如沿链表推进 `list = &mut l.next`；嵌套方法调用另由第 4 章 RFC 2025 解决） [[5]](https://rust-lang.github.io/rfcs/2094-nll.html)。按 `calc/01.py` 对比前两类与循环算例的 MIR 活跃点数：
 
 | 典型代码模式 | 词法活跃点数 | NLL 活跃点数 | 缩减点数 | 缩减比例 |
 |---|---:|---:|---:|---:|
@@ -289,14 +289,14 @@ x.push(p.len()); // Reservation 与 Shared 重叠 -> lib.rs:1295 兼容放行
 
 ### 5.1 【公开事故】`rustc` LLVM `mutable-noalias` 十年反复开关与 `nalgebra#54462` / `ring#84958` 误编译（2016–2021）
 
-- **时间与症状**：Rust 1.0 起为 `&mut T` 发射 LLVM `noalias`，却在 1.0–1.53 间两度被迫关闭（1.8–1.27 关闭 `#31545`；1.28–1.29 重开；1.30–1.53 再次关闭 `#54639`、跟踪 `#54878`） [[21]](https://github.com/rust-lang/rust/issues/54878)。2018 年 9 月，`nalgebra` 报告 `Matrix::swap_rows()` 在优化构建下算出错误矩阵，加 `-Zmutable-noalias=no` 后立刻恢复正常（`#54462`） [[22]](https://github.com/rust-lang/rust/issues/54462)。2021 年 3 月 PR `#82834` 为 LLVM 12+ 重开后，5 月 `ring` 测试集在 Nightly 上再度曝出误编译回归，二分指向 `#82834`（`#84958`） [[23]](https://github.com/rust-lang/rust/issues/84958)。
+- **时间与症状**：Rust 1.0 起为 `&mut T` 发射 LLVM `noalias`，却在 1.0–1.53 间两度被迫关闭（1.8–1.27 关闭 `#31545`；1.28.0–1.29.1 重开；1.29.2–1.53 再次关闭 `#54639`、跟踪 `#54878`） [[21]](https://github.com/rust-lang/rust/issues/54878)。2018 年 9 月，`nalgebra` 报告 `Matrix::swap_rows()` 在优化构建下算出错误矩阵，加 `-Zmutable-noalias=no` 后立刻恢复正常（`#54462`） [[22]](https://github.com/rust-lang/rust/issues/54462)。2021 年 3 月 PR `#82834` 为 LLVM 12+ 重开后，5 月 `ring` 测试集在 Nightly 上再度曝出误编译回归，二分指向 `#82834`（`#84958`） [[23]](https://github.com/rust-lang/rust/issues/84958)。
 - **根因**：C/C++ 鲜少大面积使用 `restrict`，LLVM 12 之前的循环展开与作用域 `noalias` 元数据缺乏高密度验证；Rust 给几乎所有 `&mut` 形参打上 `noalias`，集中击穿了 LLVM 后端漏洞；同时 `!Unpin` 自引用结构亦与 `noalias` 冲突。
 - **处置**：协作修复 LLVM 12+ 别名元数据与 `#84958` 回归并对 `!Unpin` 跳过 `noalias` 后，Rust 1.54（2021-07-29）正式默认启用 `-Zmutable-noalias=yes` [[20]](https://github.com/rust-lang/rust/blob/1.91.1/RELEASES.md)。Rust 1.91.1 的 `abi.rs:335–338` 仍保留 `#54878` 注释与 `-Zmutable-noalias` 逃生开关 [[19]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_ty_utils/src/abi.rs)。
 - **遗留与教训**：仅在 `--release` 出现的静默算术异常，在 Miri 排除自身 `unsafe` UB 后，可用 `-Zmutable-noalias=no` 二分确认是否命中后端别名优化缺陷。
 
 ### 5.2 【公开事故】`nano_arena`（`CVE-2021-28032`）与 `cgmath`（`RUSTSEC-2026-0197`）：安全借用拆分接口里的重复可变别名 UB
 
-- **时间与症状**：2021 年 2 月，`nano_arena < 0.5.2` 曝出 `RUSTSEC-2021-0031` / `CVE-2021-28032`（CVSS 9.8 Critical）：安全调用 `Arena::split_at` 或 `ArenaSplit::split_at` 可获得同一元素的两份 `&mut`，导致越界写与 UAF [[26]](https://rustsec.org/advisories/RUSTSEC-2021-0031.html)。2026 年，`cgmath 0.18.0` 登记 `RUSTSEC-2026-0197`：安全方法 `Matrix{2,3,4}::swap_columns(a, b)` 在 `a == b` 时向 `ptr::swap` 传入两份指向同一列的 `&mut`，直接触发别名 UB [[27]](https://rustsec.org/advisories/RUSTSEC-2026-0197.html)。
+- **时间与症状**：2021 年 1 月报告、3 月发布通告，`nano_arena < 0.5.2` 曝出 `RUSTSEC-2021-0031` / `CVE-2021-28032`（CVSS 9.8 Critical）：安全调用 `Arena::split_at` 或 `ArenaSplit::split_at` 可获得同一元素的两份 `&mut`，导致越界写与 UAF [[26]](https://rustsec.org/advisories/RUSTSEC-2021-0031.html)。2026 年，`cgmath 0.18.0` 登记 `RUSTSEC-2026-0197`：安全方法 `Matrix{2,3,4}::swap_columns(a, b)` 在 `a == b` 时向 `ptr::swap` 传入两份指向同一列的 `&mut`，直接触发别名 UB [[27]](https://rustsec.org/advisories/RUSTSEC-2026-0197.html)。
 - **根因**：两库为绕开 `places_conflict` 的动态下标 `E0499` 手写 `unsafe` 拆分，却漏掉了同索引碰撞防护——`nano_arena` 轻信用户自定义的 `Borrow<Idx>` 两次 `.borrow()` 返回一致值（可借内部可变性篡改）；`cgmath` 直接写 `ptr::swap(&mut self[a], &mut self[b])` 未拦截 `a == b`。
 - **处置**：`nano_arena 0.5.2` 改为先按值拷出索引再统一判重；`cgmath 0.18.0` 暂无上游补丁，调用方需拦截 `a == b` 或迁移维护活跃库；标准库则在 Rust 1.86 推出 `get_disjoint_mut` 收拢多点拆分校验 [[11]](https://blog.rust-lang.org/2025/04/03/Rust-1.86.0/)。
 - **遗留与教训**：`unsafe` 拆分绝不信任用户 trait 调用一致性，所有下标先定值再两两判重，切片/哈希表多点可变借用优先用 Rust 1.86+ `get_disjoint_mut`。
@@ -408,7 +408,7 @@ x.push(p.len()); // Reservation 与 Shared 重叠 -> lib.rs:1295 兼容放行
 
 [23] rust-lang/rust. Issue #84958: Regression: Miscompilation due to bug in "mutable noalias" logic (2021) [https://github.com/rust-lang/rust/issues/84958](https://github.com/rust-lang/rust/issues/84958)
 
-[24] Ralf Jung. rust-lang/rust Issue #56254: [NLL] prohibit "two-phase borrows" with existing borrows? (2018) [https://github.com/rust-lang/rust/issues/56254](https://github.com/rust-lang/rust/issues/56254)
+[24] Niko Matsakis. rust-lang/rust Issue #56254: [NLL] prohibit "two-phase borrows" with existing borrows? (2018) [https://github.com/rust-lang/rust/issues/56254](https://github.com/rust-lang/rust/issues/56254)
 
 [25] Mazdak Farrokhzad (Centril). rust-lang/rust PR #64790: Rest In Peace, AST borrowck (2012-2019) (2019) [https://github.com/rust-lang/rust/pull/64790](https://github.com/rust-lang/rust/pull/64790)
 

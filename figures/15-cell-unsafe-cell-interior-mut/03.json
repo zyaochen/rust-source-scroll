@@ -7,7 +7,7 @@
   "states": [
     {"id": "unused", "label": "UNUSED (0)", "sub": "无活跃借用，读写均放行", "row": 0, "col": 0, "tone": "green", "icon": "server"},
     {"id": "reading", "label": "Reading (+1 .. +MAX)", "sub": "共享读；64位上限 2^63-1", "row": 0, "col": 1, "tone": "blue", "icon": "server"},
-    {"id": "writing", "label": "Writing (-1 .. -MIN)", "sub": "独占写；map_split 可递减", "row": 1, "col": 0, "tone": "amber", "icon": "server"},
+    {"id": "writing", "label": "Writing (-1 .. isize::MIN)", "sub": "独占写；map_split 可递减", "row": 1, "col": 0, "tone": "amber", "icon": "server"},
     {"id": "err", "label": "Borrow(Mut)Error", "sub": "try_* 返回 Err；borrow* panic", "row": 1, "col": 1, "tone": "red", "icon": "crash"}
   ],
   "transitions": [

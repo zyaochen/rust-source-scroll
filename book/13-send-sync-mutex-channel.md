@@ -12,7 +12,7 @@
 
 ## 导读 · 先给结论
 
-- **`Send` 与 `Sync` 由编译器递归推导，裸指针与 `UnsafeCell` 构成全部阻断点**：`library/core/src/marker.rs`（Rust 1.91.1）借 auto trait 自动穿透复合类型，并显式否定 `*const T`、`*mut T` 与 `UnsafeCell<T>` [[14]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/marker.rs)[[1]](https://doc.rust-lang.org/nomicon/send-and-sync.html)。`T: Sync` 等价于 `&T: Send`；`Mutex<T>` 仅需 `T: Send` 即 `Sync`，`RwLock<T>` 要求 `T: Send + Sync` [[4]](https://mara.nl/atomics/basics.html)；手写 `unsafe impl` 漏写约束会导致安全代码数据竞争（`RUSTSEC-2020-0142`） [[25]](https://rustsec.org/advisories/RUSTSEC-2020-0142.html)。
+- **`Send` 与 `Sync` 由编译器递归推导，裸指针与 `UnsafeCell` 构成最基础的两处阻断点**：`library/core/src/marker.rs`（Rust 1.91.1）借 auto trait 自动穿透复合类型，并显式否定 `*const T`、`*mut T` 与 `UnsafeCell<T>` [[14]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/marker.rs)[[1]](https://doc.rust-lang.org/nomicon/send-and-sync.html)。`T: Sync` 等价于 `&T: Send`；`Mutex<T>` 仅需 `T: Send` 即 `Sync`，`RwLock<T>` 要求 `T: Send + Sync` [[4]](https://mara.nl/atomics/basics.html)；手写 `unsafe impl` 漏写约束会导致安全代码数据竞争（`RUSTSEC-2020-0142`） [[25]](https://rustsec.org/advisories/RUSTSEC-2020-0142.html)。
 - **作用域线程以闭包屏障取代析构，消除多余 `Arc` 堆分配与原子计数**：Rust 1.0 前 `thread::scoped` 依赖 `JoinGuard::drop` 被 `Rc` 环击穿（`#24292`），促成 RFC 1066 泄漏安全公理 [[13]](https://github.com/rust-lang/rust/issues/24292)[[11]](https://rust-lang.github.io/rfcs/1066-safe-mem-forget.html)。Rust 1.63 经 RFC 3151 落地 `std::thread::scope`，以闭包退出前 `park` 屏障等待子线程归零，64 线程共享 4 份数据时将原子 RMW 从 512 次压至 128 次 [[7]](https://blog.rust-lang.org/2022/08/11/Rust-1.63.0/)[[12]](https://rust-lang.github.io/rfcs/3151-scoped-threads.html)。
 - **Linux `std::sync::Mutex` 自 Rust 1.62 起压成 5 B 内联三态 futex**：Rust 1.62 替换 40 B `Box<pthread_mutex_t>`，`Mutex<()>` 总占用从 56 B 降至 8 B 零堆分配 [[6]](https://blog.rust-lang.org/2022/06/30/Rust-1.62.0/)[[15]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sys/sync/mutex/futex.rs)。三态机免去无竞争 `futex_wake`，Mara Bos 500 万次基准在 Linux AMD/Intel 上将耗时从 80.0 / 360.0 ns/op 压至 8.0 / 12.0 ns/op（10.0× 与 30.0×） [[5]](https://mara.nl/atomics/building-locks.html)。Rust 1.77 稳定 `clear_poison`，Rust 1.91.1 在 Nightly `#134645` 推进 `nonpoison` 锁 [[10]](https://blog.rust-lang.org/2024/03/21/Rust-1.77.0/)[[19]](https://github.com/rust-lang/rust/issues/134645)。
 - **`RwLock` 在 Linux 与 macOS 底层分叉，写者优先与递归读锁天然冲突**：Linux 用双 4 B `Futex`（30 位读计数上限 1,073,741,822 与独立 `writer_notify`），macOS 用仿 `SRWLOCK` 的单指针栈队列 `queue.rs` [[16]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sys/sync/rwlock/futex.rs)。写者优先在写者排队时拦截新 `read()` 致同线程递归读死锁 [[23]](https://www.snoyman.com/blog/2024/01/best-worst-deadlock-rust/)；三方锁超时路径亦有状态位下溢记录（`parking_lot#465`） [[24]](https://github.com/Amanieu/parking_lot/issues/465)。
@@ -57,7 +57,7 @@ impl<T: PointeeSized> !Sync for *mut T {}
 impl<T: ?Sized> !Sync for UnsafeCell<T> {}
 ```
 
-全部非线程安全类型都源自这两处根源阻断：其一是裸指针 `*const T` 与 `*mut T`，标准库用负面实现剥夺其 `Send` 与 `Sync`，避免内含裸指针的底层结构未经同步便穿透为线程安全（`Rc<T>` 持有非原子引用计数指针，在 `library/alloc/src/rc.rs` 同样显式否定 `!Send` 与 `!Sync`）。其二是 `UnsafeCell<T>`，它是 Rust 唯一合法通过不可变引用修改内存的原语，故被标为 `!Sync` 但保留 `Send`——把整个 `Cell<u64>` 或 `RefCell<Vec<u8>>` 移交到单个新线程不会产生并发别名，仅共享 `&Cell<u64>` 才危险。
+绝大多数非线程安全类型源自这两处基础阻断（此外 `MutexGuard`、`RwLock*Guard` 与 `mpsc::Receiver` 等不含裸指针的类型也通过自身显式负面实现主动阻断）：其一是裸指针 `*const T` 与 `*mut T`，标准库用负面实现剥夺其 `Send` 与 `Sync`，避免内含裸指针的底层结构未经同步便穿透为线程安全（`Rc<T>` 持有非原子引用计数指针，在 `library/alloc/src/rc.rs` 同样显式否定 `!Send` 与 `!Sync`）。其二是 `UnsafeCell<T>`，它是 Rust 唯一合法通过不可变引用修改内存的原语，故被标为 `!Sync` 但保留 `Send`——把整个 `Cell<u64>` 或 `RefCell<Vec<u8>>` 移交到单个新线程不会产生并发别名，仅共享 `&Cell<u64>` 才危险。
 
 ![Send 与 Sync 的编译期边界与自动穿透规则](assets/13-send-sync-mutex-channel/fig-02.svg)
 
@@ -235,7 +235,7 @@ const WRITERS_WAITING: Primitive = 1 << 31;       // 0x8000_0000
 
 不同于 `Mutex`，Rust 1.91.1 在 macOS 等非 futex Unix 平台上已弃用缓慢且历史缺陷频发的 `pthread_rwlock_t`，转而在 `library/std/src/sys/sync/rwlock/queue.rs` 实现了仿 Windows `SRWLOCK` 的单指针栈队列锁：整个内核仅 1 个 8 B `AtomicPtr<Node>`（`RwLock<()>` 总占 16 B，零堆分配），最低 4 位编码 `LOCKED`、`QUEUED`、`QUEUE_LOCKED` 与 `DOWNGRADED`；发生争用时，高 60 位指向由各等待线程栈上 `Node` 串成的侵入式无锁链表，尾节点保存活跃读者数，首节点缓存尾指针并按需补齐反向指针实现 FIFO 唤醒。
 
-由于底层在 Linux（`futex.rs`）与 macOS（`queue.rs`）间存在实现分叉，`std::sync::RwLock` 文档显式不保证跨平台优先级策略。任何依赖「同线程可重入读锁」的写法都属于跨平台未定义行为隐患。
+由于底层在 Linux（`futex.rs`）与 macOS（`queue.rs`）间存在实现分叉，`std::sync::RwLock` 文档显式不保证跨平台优先级策略。任何依赖「同线程可重入读锁」的写法都属于跨平台死锁隐患（在 Rust 中死锁不属内存未定义行为，但具体行为随平台实现而异）。
 
 ### 3.3 写者优先引发的递归读死锁与短临界区缓存行乒乓
 
@@ -259,7 +259,7 @@ Rust 1.67（2023 年 1 月）用 `crossbeam-channel` 算法替换了 `std::sync:
 2. **Array 通道（`sync_channel(cap > 0)`，有界环）**：位于 `mpmc/array.rs`，源自 Dmitry Vyukov 无锁有界 MPMC 队列 [[18]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sync/mpmc/array.rs)。预分配连续 `Box<[Slot<T>]>`，每槽含 8 B `stamp: Atomic<usize>` 与 `MaybeUninit<T>`；`head` 与 `tail` 分别经 `CachePadded` 在 `x86_64`/`aarch64`/`powerpc64` 上对齐至 128 B（规避 Sandy Bridge+ 双行空间预取器与 ARM 大核 128 B 缓存行伪共享），合计固定 256 B 头部填充。单字戳记打包槽下标、断连位 `mark_bit = (cap + 1).next_power_of_two()` 与绕圈代数 `one_lap = mark_bit * 2`，单次 CAS 抢槽。
 3. **List 通道（`channel()`，无界块链表）**：位于 `mpmc/list.rs`，以 `LAP = 32`、`BLOCK_CAP = 31`、`SHIFT = 1`、`MARK_BIT = 1` 按块聚合消息降分配频率 [[17]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sync/mpmc/list.rs)。每个 `Block<T>` 含 8 B `next` 指针与 31 个 `Slot<T>`（每槽 8 B `state` 编码 `WRITE=1`、`READ=2`、`DESTROY=4`）。写至第 31 槽边界时提前分配下一块，读空整块后由最后离开槽位的线程释放。
 
-三者在 CAS 冲突或短等待时统一调用 `mpmc/utils.rs` 的二次退避器 `Backoff`（`SPIN_LIMIT = 6`，前 6 步累计调用 $`0+1+4+9+16+25+36 = 91`$ 次 `spin_loop()`，超出后在 `spin_heavy` 调 `yield_now()`，再登记 `SyncWaker` 并 `thread::park()`）；`mpmc/counter.rs` 用独立原子 `senders`/`receivers` 计数管理断连，最后归零的一端借 `destroy.swap(true, AcqRel)` 释放通道。
+三者在 CAS 冲突或短等待时统一调用 `mpmc/utils.rs` 的二次退避器 `Backoff`（`SPIN_LIMIT = 6`，`step = 0..=6` 共 7 步累计调用 $`0+1+4+9+16+25+36 = 91`$ 次 `spin_loop()`，超出后在 `spin_heavy` 调 `yield_now()`，再登记 `SyncWaker` 并 `thread::park()`）；`mpmc/counter.rs` 用独立原子 `senders`/`receivers` 计数管理断连，最后归零的一端借 `destroy.swap(true, AcqRel)` 释放通道。
 
 ![std::sync::mpmc 三种通道物理内存布局剖面](assets/13-send-sync-mutex-channel/fig-07.svg)
 
@@ -307,9 +307,9 @@ Rust 1.67（2023 年 1 月）用 `crossbeam-channel` 算法替换了 `std::sync:
 
 ### 5.3 【公开事故】Snoyman `RwLock` 递归读锁死锁与 `parking_lot#465` 超时状态位下溢（2024-01 / 2025-05）
 
-- **时间与症状**：2024 年 1 月 18 日，Michael Snoyman 复盘其多线程访问控制服务因 `Arc<parking_lot::RwLock<PersonInner>>` 在生产偶发全量卡死 [[23]](https://www.snoyman.com/blog/2024/01/best-worst-deadlock-rust/)。另一起于 2025 年 5 月 23 日上报 `Amanieu/parking_lot#465`：生产服务调用 `RwLock::try_write_for()` 超时获取写锁后进程永久锁死，内存转储显示锁状态字被写坏为 `0xffffffffffffffff` [[24]](https://github.com/Amanieu/parking_lot/issues/465)。
-- **根因**：Snoyman 事故源自任务公平策略下的同线程二次读锁——外层持读锁期间调用 `can_access()` 再次 `read()`，恰逢写线程排队导致二次 `read()` 被拦截，两线程互锁。`parking_lot#465` 则源于 `src/raw_rwlock.rs` 的 `wait_for_readers` 超时分支执行 `prev_value.wrapping_sub(WRITER_BIT | WRITER_PARKED_BIT)`，当读者抢先唤醒并清掉了 `WRITER_PARKED_BIT`（仅剩 `0x9`）时，无符号回绕减法直接下溢为 `0xffffffffffffffff` 永久损坏锁状态。
-- **处置**：Snoyman 开启 `parking_lot` 的 `deadlock_detection` 特性直接拿到精确行号回溯，通过拆短第一把读锁作用域（或改用 `read_recursive`）修复；`parking_lot` 维护者于 2025 年 5 月 27 日合并 PR `#466`，并于 5 月 29 日发布 `0.12.4` 修复超时清位竞态。
+- **时间与症状**：2024 年 1 月 18 日，Michael Snoyman 复盘其生产系统支撑库因 `parking_lot::RwLock` 偶发全量卡死的真实事故，并在博文中以简化访问控制示例（`Arc<parking_lot::RwLock<PersonInner>>`）还原复现 [[23]](https://www.snoyman.com/blog/2024/01/best-worst-deadlock-rust/)。另一起于 2025 年 5 月 23 日上报 `Amanieu/parking_lot#465`：生产服务调用 `RwLock::try_write_for()` 超时获取写锁后进程永久锁死，内存转储显示锁状态字被写坏为 `0xffffffffffffffff` [[24]](https://github.com/Amanieu/parking_lot/issues/465)。
+- **根因**：Snoyman 事故源自任务公平策略下的同线程二次读锁——外层方法持读锁期间调用已有辅助方法（博文复现示例为 `can_access()`）再次 `read()`，恰逢写线程排队导致二次 `read()` 被拦截，两线程互锁。`parking_lot#465` 则源于 `src/raw_rwlock.rs` 的 `wait_for_readers` 超时分支执行 `prev_value.wrapping_sub(WRITER_BIT | WRITER_PARKED_BIT)`，当读者抢先唤醒并清掉了 `WRITER_PARKED_BIT`（仅剩 `0x9`）时，无符号回绕减法直接下溢为 `0xffffffffffffffff` 永久损坏锁状态。
+- **处置**：Snoyman 团队开启 `parking_lot` 的 `deadlock_detection` 特性（生产 Release 构建因剥离符号定位到精确函数，博文 Debug 复现给出行号回溯），通过合并为单次读锁并在守卫上调用方法（而非拆成两次独立加锁，或权宜改用 `read_recursive`）修复；`parking_lot` 维护者于 2025 年 5 月 27 日合并 PR `#466`，并于 5 月 29 日发布 `0.12.4` 修复超时清位竞态。
 - **遗留与教训**：避免在持有 `RwLockReadGuard` 时调用任何可能再次获取同锁的下游方法；三方同步库同样需跟踪超时/降级等冷门路径的上游补丁。
 
 ### 5.4 【示意】无界 `mpsc::channel()` 下游抖动 30 s 引发的延迟 OOM 推演

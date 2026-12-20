@@ -248,7 +248,7 @@ impl<'a, T: ?Sized> TakeCell<'a, T> {
 }
 ```
 
-它移交可变引用而非拷贝整个 DMA 缓冲，利用空指针 niche 保持 0 B 额外标签；中断或回调重入 `map()` 时槽位已空，稳定返回 `None` 而绝不 panic。对拥有所有权的值，Tock 提供 `MapCell<T>`（`UnsafeCell<MaybeUninit<T>>` + 1 B `MapCellState`，32 位下 `MapCell<u8>` 占 2 B、`MapCell<u32>` 占 8 B），同样重入返 `None` [[24]](https://docs.tockos.org/tock_cells/)。
+它移交可变引用而非拷贝整个 DMA 缓冲，利用空指针 niche 保持 0 B 额外标签；中断或回调重入 `map()` 时槽位已空，稳定返回 `None` 而绝不 panic。对拥有所有权的值，Tock 提供 `MapCell<T>`（`UnsafeCell<MaybeUninit<T>>` + 1 B `MapCellState`，32 位下 `MapCell<u8>` 占 2 B、`MapCell<u32>` 占 8 B），Release 构建下重入返 `None`（Debug 构建经 `debug_assert_not_borrowed!` 触发 panic 便于定位） [[24]](https://docs.tockos.org/tock_cells/)。
 
 面向超大规模图，ICFP 2021 论文《GhostCell: Separating Permissions from Data in Rust》（Yanovski、Dang、Jung、Dreyer，DOI `10.1145/3473597`，Coq / RustBelt 机械化证明）彻底拆离数据与权限 [[25]](https://plv.mpi-sws.org/rustbelt/ghostcell/)：`GhostCell<'id, T>` 仅 `#[repr(transparent)]` 包裹 `UnsafeCell<T>` 与零大小不变品牌，每节点净增 0 B；整张图共享一枚经二阶生命周期 `GhostToken::new(|token| ...)` 铸造的唯一令牌 `GhostToken<'id>`，调用 `cell.borrow(&token)` / `borrow_mut(&mut token)` 全部在编译期静态检查，实现 0 B 内存税与 0 ns 运行期分支。
 
@@ -330,7 +330,7 @@ impl<'a, T: ?Sized> TakeCell<'a, T> {
 - [ ] **拦截依赖树中的 `UnsafeCell` / `once_cell` 历史内存漏洞**：发版门禁拦截 `actix-service < 1.0.6`、`once_cell < 1.0.1` 与任意 `#unsound` 通告（阈值 = 0）。命令：`cargo audit --deny warnings && cargo tree -p once_cell -p actix-service`。事故：第 5.2 节 `RUSTSEC-2020-0046` / `RUSTSEC-2019-0017`。
 - [ ] **清零误写成 `const` 的 `LazyLock` / `OnceLock`**：扫描 `const ... : (LazyLock|OnceLock)`（阈值 = 0），统一改 `static` 防闭包反复重跑。命令：`rg -n "const\s+[A-Z0-9_]+\s*:\s*(std::sync::)?(LazyLock|OnceLock)" src/`。机制：第 3.3 节。
 - [ ] **取证冷启动 0.0% CPU 挂死的 `LazyLock` / `OnceLock` 重入死锁**：启动 > 10 s 无响应且 CPU < 1.0% 时先采全线程栈再重启；单线程栈同时出现两个 `lazy_lock`/`once_lock` 帧且停在 `futex_wait` 即确诊循环初始化。命令：`gdb -batch -ex "thread apply all bt" -p <PID> | rg -n -C 6 "lazy_lock|once_lock|once::futex"`。推演：第 5.4 节。
-- [ ] **用 `debug_refcell` 定位 `BorrowMutError` 的最早未释放借用点**：偶发 `RefCell already borrowed` 难以定位外层借用者时，对 `core` 开 `debug_refcell` 重编，直接打印首次借用文件行号。命令：`RUSTFLAGS="--cfg debug_refcell" cargo +nightly test -Z build-std=core,alloc,std`。事故：第 5.3 节 Deno / Winit。
+- [ ] **用 `debug_refcell` 定位 `BorrowMutError` 的最早未释放借用点**：偶发 `RefCell already borrowed` 难以定位外层借用者时，对 `core` 开 `debug_refcell` 重编，直接打印首次借用文件行号。命令：`cargo +nightly test -Z build-std=core,alloc,std -Z build-std-features=panic-unwind,backtrace,debug_refcell`。事故：第 5.3 节 Deno / Winit。
 - [ ] **审计 `borrow_mut()` 作用域绝不跨越外部回调**：审查 `.borrow_mut()` 调用点，守卫作用域建议 ≤ 10 行且在调回调或 trait 分派前显式 `drop(guard)`，入口不确定时换 `try_borrow_mut()`。命令：`rg -n "\.borrow_mut\(\)" src/`。事故：第 5.3 节。
 - [ ] **审计全部 `UnsafeCell::get()` 与 `&T -> *mut T` 强转**：核查是否包裹 `UnsafeCell`、是否存在双重 `&mut` 别名，缺 `// SAFETY:` 证明阈值 = 0。命令：`rg -n "UnsafeCell|as \*mut" src/`。事故：第 5.2 节 `RUSTSEC-2020-0046`。
 - [ ] **CI 运行 Miri + Tree Borrows 校验自定义内部可变结构**：涉及手写 `UnsafeCell`/`MaybeUninit` 封装时跑 Miri，检出任意 aliasing / uninit UB（阈值 = 0）即阻断合入。命令：`MIRIFLAGS="-Zmiri-tree-borrows" cargo +nightly miri test`。机制：第 1.1/2.3 节。

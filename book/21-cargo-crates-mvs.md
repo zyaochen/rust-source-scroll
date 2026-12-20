@@ -48,7 +48,7 @@ Package 是包含单个 `Cargo.toml` 的源码目录，也是发布到 Registry 
 
 ![Package、Crate 与 Workspace 的编译单元边界](assets/21-cargo-crates-mvs/fig-02.svg)
 
-Rust 1.91.1 编译器自身的根清单与锁文件是大型 Workspace 的现成切片 [[28]](https://github.com/rust-lang/rust/blob/1.91.1/Cargo.lock)：根 `Cargo.toml` 声明 `resolver = "2"` 与 43 个顶层 `[workspace.members]`（涵盖 `compiler/rustc`、`clippy`、`miri`、`rust-analyzer`、`rustfmt` 等），并将 `src/bootstrap` 与另类后端列入 `exclude`。经 `calc/21.py` 核验根目录 `Cargo.lock`（`version = 4`，6,740 行、151,050 B），构成如下：
+Rust 1.91.1 编译器自身的根清单与锁文件是大型 Workspace 的现成切片 [[28]](https://github.com/rust-lang/rust/blob/1.91.1/Cargo.lock)：根 `Cargo.toml` 声明 `resolver = "2"` 与 44 个顶层 `[workspace.members]`（涵盖 `compiler/rustc`、`clippy`、`miri`、`rustdoc`、`rustfmt` 等，而 `rust-analyzer` 维护独立工作区），并将 `src/bootstrap` 与另类后端列入 `exclude`。经 `calc/21.py` 核验根目录 `Cargo.lock`（`version = 4`，6,740 行、151,050 B），构成如下：
 
 | 指标维度 | Rust 1.91.1 根 `Cargo.lock` 实测值 | 工程含义 |
 |---|---:|---|
@@ -310,7 +310,7 @@ SHA-256 校验与类型隔离守住了版本一致性，却挡不住中央源站
   1. **CVE-2022-36113**：Cargo 解压完毕后向根目录 `.cargo-ok` 写入 `"ok"`，旧版未禁止归档内预埋指向宿主机任意路径的 `.cargo-ok` 符号链接，导致 Cargo 覆写目标文件前 2 B [[23]](https://blog.rust-lang.org/2022/09/14/cargo-cves/)。
   2. **CVE-2022-36114**：解压未限制输出总字节数，替代源上传高压缩比「zip bomb」`.crate` 可耗尽构建机磁盘 [[23]](https://blog.rust-lang.org/2022/09/14/cargo-cves/)。
   3. **CVE-2023-38497**：UNIX 下解压直接照搬归档头权限位而无视系统 `umask`；若归档含全局可写文件，同机其他本地用户可篡改 `$CARGO_HOME/registry/src/` 缓存源码，在受害者下次编译时实现本地代码执行 [[24]](https://blog.rust-lang.org/2023/08/03/cve-2023-38497/)。
-- **处置**：2022 年 9 月 22 日 Rust 1.64 修复了 CVE-2022-36113/36114（提供 Rust 1.63.0 源码补丁） [[9]](https://doc.rust-lang.org/cargo/CHANGELOG.html)[[23]](https://blog.rust-lang.org/2022/09/14/cargo-cves/)；2023 年 8 月 3 日 Rust 1.71.1（Cargo 0.72.2+）修复 CVE-2023-38497，强制套用 `umask` 并在访问缓存时自动清空旧版 Cargo 留下的不安全解压目录 [[24]](https://blog.rust-lang.org/2023/08/03/cve-2023-38497/)。
+- **处置**：2022 年 9 月 22 日 Rust 1.64 修复了 CVE-2022-36113/36114（提供 Rust 1.63.0 源码补丁） [[9]](https://doc.rust-lang.org/cargo/CHANGELOG.html)[[23]](https://blog.rust-lang.org/2022/09/14/cargo-cves/)；2023 年 8 月 3 日 Rust 1.71.1（Cargo CLI 1.71.1 / `cargo` crate 0.72.2+）修复 CVE-2023-38497，强制套用 `umask` 并在访问缓存时自动清空旧版 Cargo 留下的不安全解压目录 [[24]](https://blog.rust-lang.org/2023/08/03/cve-2023-38497/)。
 - **遗留与教训**：多租户 Runner 与共享开发机需锁工具链 ≥ Rust 1.71.1 并为独立 `CARGO_HOME` 设 `0700` 目录权限。
 
 ### 5.3 【公开事故】`crates.io` 恶意 `build.rs`（2023-08）与运行时窃密 crate（2025-09 `faster_log` / `async_println`）
@@ -340,7 +340,7 @@ SHA-256 校验与类型隔离守住了版本一致性，却挡不住中央源站
 - [ ] **治理 `Cargo.lock` 中的跨主版本重复依赖**：核心底层库（`http`/`bytes`/`rand`/`tokio`/`syn`）重复版本数 > 1 即评估对齐升级，全局多版本 crate 占比 > 10.0% 触发专项收口。命令：`cargo tree -d --invert`。机制：第 1.1、2.2 节与 `rust-1.91.1/Cargo.lock` 8.3% 基线 [[28]](https://github.com/rust-lang/rust/blob/1.91.1/Cargo.lock)。
 - [ ] **审计特性统一传染源与冗余特征**：产物二进制体积异常增长 > 15.0% 或 `no_std`/Wasm 报 `std` 缺失时，绘制特性传播图并用 `default-features = false`、`dep:` 与 `?/` 弱特性收敛。命令：`cargo tree -e features -i <crate-name>`。机制：第 3.1–3.2 节 [[2]](https://doc.rust-lang.org/cargo/reference/features.html)。
 - [ ] **拦截已知漏洞、已 `yanked` 版本与违规许可证**：CI 接入 `cargo audit` 与 `cargo deny`，High/Critical 通告、已撤回锁版本或黑名单许可证阈值 = 0，检出即阻断。命令：`cargo audit --deny warnings && cargo deny check advisories bans licenses sources`。事故：第 5.3 节恶意包与撤回处理 [[25]](https://blog.rust-lang.org/inside-rust/2023/09/01/crates-io-malware-postmortem/)[[26]](https://blog.rust-lang.org/2025/09/24/crates.io-malicious-crates-fasterlog-and-asyncprintln/)。
-- [ ] **核验构建机工具链不低于 CVE 修复基线**：巡检共享 Runner 与开发机 `cargo --version`，低于 Rust 1.71.1（Cargo 0.72.2）立即升级并清理旧缓存，确认 `$CARGO_HOME` 权限 `0700`（多用户可写阈值 = 0）。命令：`cargo --version && stat -c '%a %n' "${CARGO_HOME:-$HOME/.cargo}" 2>/dev/null || stat -f '%Lp %N' "${CARGO_HOME:-$HOME/.cargo}"`。事故：CVE-2022-36113/36114 & CVE-2023-38497 [[23]](https://blog.rust-lang.org/2022/09/14/cargo-cves/)[[24]](https://blog.rust-lang.org/2023/08/03/cve-2023-38497/)。
+- [ ] **核验构建机工具链不低于 CVE 修复基线**：巡检共享 Runner 与开发机 `cargo --version`，低于 `cargo 1.71.1`（对应 Rust 1.71.1 / `cargo` crate `0.72.2`）立即升级并清理旧缓存，确认 `$CARGO_HOME` 权限 `0700`（多用户可写阈值 = 0）。命令：`cargo --version && stat -c '%a %n' "${CARGO_HOME:-$HOME/.cargo}" 2>/dev/null || stat -f '%Lp %N' "${CARGO_HOME:-$HOME/.cargo}"`。事故：CVE-2022-36113/36114 & CVE-2023-38497 [[23]](https://blog.rust-lang.org/2022/09/14/cargo-cves/)[[24]](https://blog.rust-lang.org/2023/08/03/cve-2023-38497/)。
 - [ ] **确认无状态 CI 全量启用 Sparse HTTP 协议**：核验 Rust ≥ 1.70 或 `registries.crates-io.protocol = "sparse"`；索引阶段耗时 > 10 s 或单次流量 > 10 MiB 时排查旧环境变量是否强制回退 `git` 并清理残留 `github.com-*` 目录。命令：`env | grep -i CARGO_REGISTRIES ; cargo build -v --locked 2>&1 | head -n 30`。机制：第 4.1 节 [[18]](https://blog.rust-lang.org/2023/06/01/Rust-1.70.0/)。
 - [ ] **配置私有源密钥链认证并清理明文 Token**：启用 `[registry] global-credential-providers` 系统密钥链或外部凭据进程，代码仓与镜像中明文 `credentials.toml` 阈值 = 0；核查 `package.publish` 白名单防闭源包误发公网。命令：`rg -n "publish\s*=" Cargo.toml crates/*/Cargo.toml`。机制：第 4.2 节 [[5]](https://doc.rust-lang.org/cargo/reference/registries.html)[[12]](https://rust-lang.github.io/rfcs/2141-alternative-registries.html)。
 - [ ] **建立公网源中断的离线 Vendor 应急预案**：核心发布仓预演 `cargo vendor` 与 `[source.crates-io] replace-with` 切换，确保公网 `crates.io` 遇 13 min 级中断时 5 min 内可离线完成热修。命令：`cargo vendor --locked vendor && cargo build --offline --locked`。事故：第 5.1 节 `crates.io` 下载中断 [[22]](https://blog.rust-lang.org/inside-rust/2023/07/21/crates-io-postmortem/)。

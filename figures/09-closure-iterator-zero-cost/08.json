@@ -25,7 +25,7 @@
     {"from": "fuse", "to": "ub", "t1": 8.4, "t2": 9.3, "label": "6. 特化 next() 假定非 None -> UB", "mono": true, "tone": "red", "dashed": true}
   ],
   "callouts": [
-    {"node": "ub", "t": 5.0, "text": "修复：PR #85340 移除 Peekable 的 InPlaceIterable（Rust 1.54）；PR #86765 让 Fuse 特化仍检查 None。", "side": "bottom", "tone": "green"}
+    {"node": "ub", "t": 5.0, "text": "修复：PR #85340 移除 Peekable 的 InPlaceIterable（Rust 1.53）；PR #86765 让 Fuse 特化仍检查 None（Rust 1.55）。", "side": "bottom", "tone": "green"}
   ],
   "note": "来源：rust-lang/rust#85322、PR #85340、rust-lang/rust#85863 与 PR #86765。"
 }

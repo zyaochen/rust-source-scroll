@@ -27,7 +27,7 @@
 | 第 1 章 | 泛型为何拖慢编译、胀大产物，`RawVecInner` 怎么瘦身 | `collector.rs`、`partitioning.rs`、`LocalCopy`、非泛型内核 | `cargo llvm-lines`、`twiggy` |
 | 第 2 章 | `dyn Trait` 占多大、为何 `E0038` 拦泛型方法、为何禁比虚表 | 16 B 胖指针、DSA 24 B 头、`TraitVPtr`、`dyn_compatibility.rs` | `rustc --explain E0038`、`miri` |
 | 第 3 章 | `#[inline]` 四档差在哪，何时静态泛型反不如 `dyn` | MIR 阈值 50/100/30、1 亿次模型、32 KiB L1i 缓存 | `cargo-show-asm`、`perf stat` |
-| 第 4 章 | 常量泛型、AFIT/RPITIT、Trait 上转与 `polymorphize` 现状 | RFC 3185/3425、1.84 正名、1.86 零跳上转、PR `#112448` | `cargo build --timings` |
+| 第 4 章 | 常量泛型、AFIT/RPITIT、Trait 上转与 `polymorphize` 现状 | RFC 3185/3425、1.83 正名、1.86 零跳上转、PR `#112448` | `cargo build --timings` |
 | 第 5 章 | 真实项目踩过哪些单态化、内联与胖指针坑 | TiKV、`pdx.tools`、`mopa`/`traitobject`、Pingora `#509` | `cargo bloat`、`cargo audit` |
 | 第 6 章 | 编译变慢、二进制超限或内联退化怎么查与设门禁 | 12 项量化核查与 CI 体积基线 | `cargo llvm-lines`、`twiggy` |
 
@@ -113,14 +113,14 @@ pub(crate) struct RawVec<T, A: Allocator = Global> {
 struct RawVecInner<A: Allocator = Global> { ptr: Unique<u8>, cap: Cap, alloc: A }
 ```
 
-`RawVec<T, A>` 只在薄泛型壳把编译期常量 `T::LAYOUT` 传给 `RawVecInner<A>`，无论程序实例化多少种 `Vec<T>`，扩容与溢出逻辑全程序只编 1 份，且 `capacity_overflow()` 显式标 `#[inline(never)]`。2020 年 Nicholas Nethercote 凭 `cargo-llvm-lines` 将 `RawVec::grow` 非泛型主体拆出（PR `#72013`），直接为 `rustc` 带来最高 5% 编译提速 [[6]](https://nnethercote.github.io/perf-book/compile-times.html)[[30]](https://github.com/dtolnay/cargo-llvm-lines)。业务代码对 `impl AsRef<Path>` 或大型泛型管道同样适用「外层薄壳 + 唯一非泛型内核」（`momo` 模式）：
+`RawVec<T, A>` 只在薄泛型壳把编译期常量 `T::LAYOUT` 传给 `RawVecInner<A>`，无论程序实例化多少种 `Vec<T>`，扩容与溢出逻辑全程序只编 1 份，且 `capacity_overflow()` 显式标 `#[inline(never)]`。2020 年 Nicholas Nethercote 凭 `cargo-llvm-lines` 将 `RawVec::grow` 非泛型主体拆出（`rust-lang/rust#72013`），在 `rustc` 编译基准中带来调试构建最高约 5.7%、优化构建最高约 1.7% 的提速 [[6]](https://nnethercote.github.io/perf-book/compile-times.html)[[30]](https://github.com/dtolnay/cargo-llvm-lines)[[31]](https://github.com/rust-lang/rust/pull/72013)。业务代码对 `impl AsRef<Path>` 或大型泛型管道同样适用「外层薄壳 + 唯一非泛型内核」（`momo` 模式）：
 
 ```rust
 pub fn load_config<P: AsRef<Path>>(path: P) -> io::Result<Config> { load_config_inner(path.as_ref()) }
 fn load_config_inner(path: &Path) -> io::Result<Config> { /* 全程序只编译 1 份 */ }
 ```
 
-由 `calc/08.py` 复算 100 类处理器模型（单管道 4.0 KiB，含 1.0 KiB 类型特化 + 3.0 KiB 通用内核；`dyn` 为 1 体 4.0 KiB + 100 张 32 B 虚表；薄壳 64 B）：
+由 `calc/08.py` 复算 100 类处理器模型（单管道 4.0 KiB；`dyn` 口径计 1 份共享管道 4.0 KiB + 100 张 32 B 虚表；`momo` 范式口径将通用逻辑沉入唯一 3.0 KiB 非泛型内核，每实例仅保留 64 B 薄泛型转发壳）：
 
 | 组合倍率 $`M`$ | 单态实例数 | 全量单态化体积 | `dyn`（1 体 + 100 虚表） | 全量 / `dyn` 倍率 | 薄壳 64 B + 3.0 KiB 内核 | 较全量节省 |
 |---:|---:|---:|---:|---:|---:|---:|
@@ -130,7 +130,7 @@ fn load_config_inner(path: &Path) -> io::Result<Config> { /* 全程序只编译 
 
 ![泛型组合爆炸与非泛型内核瘦身剖面](assets/08-generics-monomorphization/fig-03.svg)
 
-仅把 75% 类型无关逻辑沉入非泛型内核即可压降 97.7%–98.4% 代码体积，同时零破坏性保留调用侧泛型体验。
+按上述薄壳口径，将泛型管道收缩为 64 B 转发壳并把 3.0 KiB 共享核心沉入非泛型内核，可将管道本体代码体积压降 97.7%–98.4%（若各类型另含 1.0 KiB 不可共享的特化解析，单倍下仅剥离 75% 通用内核的净降幅上限为 74.3%），同时零破坏性保留调用侧泛型体验。
 
 ---
 
@@ -184,7 +184,7 @@ pub const COMMON_VTABLE_ENTRIES: &'tcx [VtblEntry<'tcx>] =
 
 ### 2.3 `dyn` 兼容性（原对象安全）的五类编译期拦截与 `Self: Sized` 逃生门
 
-2024 年 8 月 `rust-lang/lang-team#286` 将易混内存安全的「object safety」正式更名为「`dyn` compatibility」，并于 Rust 1.84 同步更新 `E0038` 诊断与文档 [[14]](https://github.com/rust-lang/lang-team/issues/286)[[1]](https://doc.rust-lang.org/reference/types/trait-object.html)。据 Rust 1.91.1 的 `rustc_trait_selection/src/traits/dyn_compatibility.rs`，凡在擦除 `Self` 后无法填入固定长度虚表的五类定义一律拦截：
+2024 年 8 月 `rust-lang/lang-team#286` 提议并于 9 月完成 FCP，将易混内存安全的「object safety」正式更名为「`dyn` compatibility」，相关编译器诊断与标准库文档更新自 Rust 1.83 起陆续落地 [[14]](https://github.com/rust-lang/lang-team/issues/286)[[1]](https://doc.rust-lang.org/reference/types/trait-object.html)。据 Rust 1.91.1 的 `rustc_trait_selection/src/traits/dyn_compatibility.rs`，凡在擦除 `Self` 后无法填入固定长度虚表的五类定义一律拦截：
 
 1. **Trait 要求 `Self: Sized`**（`SizedSelf`）：`dyn Trait` 为 `!Sized`，无法满足自身约束。
 2. **方法含类型或常量泛型参数**（`MethodViolationCode::Generic`，检查 `own_counts.types > 0 || own_counts.consts > 0`）：有限虚表无法枚举无限实参组合。
@@ -192,7 +192,7 @@ pub const COMMON_VTABLE_ENTRIES: &'tcx [VtblEntry<'tcx>] =
 4. **关联常量与 GAT**（`AssocConst` / `GAT`）：关联常量无对象绑定语法，GAT 带泛型无法定型；普通关联类型可在 `dyn Trait<Item = u8>` 中显式绑定。
 5. **RPITIT 与 AFIT**（`ReferencesImplTraitInTrait`）：各实现体返回的不透明类型或 `Future` 尺寸各异 [[10]](https://blog.rust-lang.org/2023/12/21/async-fn-rpit-in-traits/)。
 
-同时 `hir_ty_lowering/dyn_compatibility.rs` 第 68 行限定仅允许 1 个主特征 + 任意个无方法 auto trait（如 `dyn Read + Send + Sync`）。若仅少数便利方法不兼容（如 `Iterator::map`），加上 `where Self: Sized` 即可经 `is_vtable_safe_method` 豁免入表，在静态泛型上下文照常使用。
+同时 `hir_ty_lowering/dyn_compatibility.rs` 第 68 行限定至多允许 1 个主特征（可为 0 个，如 `dyn Send`）+ 任意个无方法 auto trait（如 `dyn Read + Send + Sync`）。若仅少数便利方法不兼容（如 `Iterator::map`），加上 `where Self: Sized` 即可经 `is_vtable_safe_method` 豁免入表，在静态泛型上下文照常使用。
 
 ![dyn 兼容性边界：编译期拦截的五类违规项](assets/08-generics-monomorphization/fig-05.svg)
 
@@ -279,9 +279,9 @@ if callee_body.basic_blocks.len() <= 3 { threshold += threshold / 4; } // 30->37
 
 2023 年 12 月 Rust 1.75 同步稳定 RFC 3185（静态 `async fn` in trait，AFIT）与 RFC 3425（返回位 `impl Trait` in trait，RPITIT） [[10]](https://blog.rust-lang.org/2023/12/21/async-fn-rpit-in-traits/)[[12]](https://rust-lang.github.io/rfcs/3185-static-async-fn-in-trait.html)[[13]](https://rust-lang.github.io/rfcs/3425-return-position-impl-trait-in-traits.html)。`async fn fetch(&self) -> Vec<u8>` 在编译器内部降糖为匿名 GAT 承载的 `-> impl Future<Output = Vec<u8>>`，彻底免去 `#[async_trait]` 的 `Pin<Box<dyn Future>>` 堆分配。但截至 Rust 1.91.1 仍存两道边界：公开 trait 裸写 `async fn` 会触发 `async_fn_in_trait` 告警（调用方无法追加 `+ Send`，官方建议配 `trait-variant` 宏） [[10]](https://blog.rust-lang.org/2023/12/21/async-fn-rpit-in-traits/)；且 AFIT/RPITIT 不满足 `dyn` 兼容，构造 `Box<dyn Trait>` 仍报 `E0038`（第 5.3 节 Pingora `#509`）。
 
-### 4.2 Rust 1.84 `dyn compatibility` 正名与 1.86 Trait 上转的零跳/单跳协议
+### 4.2 Rust 1.83 `dyn compatibility` 正名与 1.86 Trait 上转的零跳/单跳协议
 
-Rust 1.84（2025 年 1 月）落实 `lang-team#286` 正名 `dyn compatibility` [[14]](https://github.com/rust-lang/lang-team/issues/286)；Rust 1.86（2025 年 4 月）稳定 Trait Upcasting，允许 `&dyn Sub`、`Box<dyn Sub>`、`Arc<dyn Sub>`、`*const dyn Sub` 直接上转超类或 `&dyn Any` [[11]](https://blog.rust-lang.org/2025/04/03/Rust-1.86.0/)，用 4 行零 `unsafe` 淘汰 `mopa`：
+Rust 1.83（2024 年 11 月）落实 `lang-team#286` 编译器与标准库更名 `dyn compatibility` [[14]](https://github.com/rust-lang/lang-team/issues/286)；Rust 1.86（2025 年 4 月）稳定 Trait Upcasting，允许 `&dyn Sub`、`Box<dyn Sub>`、`Arc<dyn Sub>`、`*const dyn Sub` 直接上转超类或 `&dyn Any` [[11]](https://blog.rust-lang.org/2025/04/03/Rust-1.86.0/)，用 4 行零 `unsafe` 淘汰 `mopa`：
 
 ```rust
 use std::any::Any;
@@ -328,7 +328,7 @@ Rust 1.86 同步收紧了裸胖指针不变量：因为 `*const dyn Sub -> *cons
 
 以下为按机制构造的示意场景，数字为算例（全部由 `calc/08.py` 复算得出）。
 
-某网关承载 100 类消息处理器（每类含 1.0 KiB 类型特化解析 + 3.0 KiB 通用限流/鉴权/日志内核 = 4.0 KiB），外层叠加 3 种输入流 × 2 种格式 × 2 种追踪包装（$`M = 12`$）：
+某网关承载 100 类消息处理器，泛型处理管道单实例占 4.0 KiB（若将 3.0 KiB 通用限流/鉴权/日志内核下沉，外层薄泛型转发壳仅需 64 B），外层叠加 3 种输入流 × 2 种格式 × 2 种追踪包装（$`M = 12`$）：
 
 1. **全量单态化**：`fn handle<H, R, C, T>(...)` 生成 $`100 \times 12 = 1{,}200`$ 份副本，单模块 `.text` 膨胀至 4,800.0 KiB（4.69 MiB）；12 类高频处理器交替运行即占 48.00 KiB（32 KiB L1i 的 150.0%），持续触发指令缓存驱逐。
 2. **字段级多态 `dyn`**：若将最内层 1.0 ns 校验也改多态 `dyn`，1 亿次调用从 100.0 ms 涨至 750.0 ms（+650.0 ms，7.50×）。
@@ -433,6 +433,8 @@ Rust 1.86 同步收紧了裸胖指针不变量：因为 `*const dyn Sub -> *cons
 [29] cloudflare/pingora. Issue #509: Performance: remove async-trait (2025) [https://github.com/cloudflare/pingora/issues/509](https://github.com/cloudflare/pingora/issues/509)
 
 [30] David Tolnay. cargo-llvm-lines: Count lines of LLVM IR per generic function (2024) [https://github.com/dtolnay/cargo-llvm-lines](https://github.com/dtolnay/cargo-llvm-lines)
+
+[31] Nicholas Nethercote. rust-lang/rust Pull Request #72013: Make RawVec::grow mostly non-generic (2020) [https://github.com/rust-lang/rust/pull/72013](https://github.com/rust-lang/rust/pull/72013)
 
 ---
 

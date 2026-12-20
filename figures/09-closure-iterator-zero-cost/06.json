@@ -25,7 +25,7 @@
   "side_notes": [
     {
       "title": "原地收集门槛",
-      "text": "要求 SourceIter 源自 Vec/Box/BinaryHeap、适配器实现 InPlaceIterable 且满足对齐与布局约束（align_of::<T>() >= align_of::<U>()）。",
+      "text": "要求 SourceIter 源自 Vec/Box/BinaryHeap、适配器实现 InPlaceIterable 且非 ZST、对齐严格相等（align_of::<T>() == align_of::<U>()）。",
       "tone": "green"
     }
   ],
