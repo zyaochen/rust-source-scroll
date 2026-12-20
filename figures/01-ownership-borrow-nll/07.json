@@ -1,0 +1,29 @@
+{
+  "type": "spacetime",
+  "title": "两阶段借用：预约窗口放行只读，激活点切入独占写",
+  "subtitle": "拆解 vec.push(vec.len()) 在 MIR 的 4 条语句与 path_utils::is_active 支配判定",
+  "badge": "两阶段时序",
+  "width": 1120,
+  "lane_height": 102,
+  "nodes": [
+    {"id": "recv", "label": "接收者 _2", "role": "TwoPhaseBorrow", "tone": "blue", "icon": "crown"},
+    {"id": "arg", "label": "实参求值 _3/_4", "role": "共享读 &vec", "tone": "green", "icon": "clock"},
+    {"id": "vec", "label": "vec: Vec<usize>", "role": "目标容器", "tone": "amber", "icon": "server"}
+  ],
+  "events": [
+    {"node": "recv", "t": 1.4, "kind": "dot", "label": "R: bb0[0] 预约", "pos": "above", "tone": "blue"},
+    {"node": "recv", "t": 4.4, "kind": "dot", "label": "预约期 2 步 (is_active=false)", "pos": "above", "tone": "teal"},
+    {"node": "recv", "t": 7.4, "kind": "commit", "label": "A: bb0[3] 激活独占", "pos": "above", "tone": "amber"},
+    {"node": "vec", "t": 8.4, "kind": "commit", "label": "check_activations 复验通过", "pos": "below", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "recv", "to": "vec", "t1": 1.4, "t2": 2.3, "label": "bb0[0]: _2 = &mut vec", "mono": true, "tone": "blue"},
+    {"from": "arg", "to": "vec", "t1": 3.3, "t2": 4.2, "label": "bb0[1]: _3 = &vec (放行)", "mono": true, "tone": "green"},
+    {"from": "arg", "to": "vec", "t1": 5.1, "t2": 6.0, "label": "bb0[2]: _4 = Vec::len(_3)", "mono": true, "tone": "green"},
+    {"from": "recv", "to": "vec", "t1": 7.4, "t2": 8.4, "label": "bb0[3]: Vec::push(_2, _4)", "mono": true, "tone": "amber"}
+  ],
+  "callouts": [
+    {"node": "vec", "t": 4.8, "text": "Rust 2015 在 bb0[1] 即报 E0502；RFC 2025 用支配树确认 bb0[1..=2] 位于 R 与 A 之间，仅允许只读、仍拦截写入。", "side": "bottom", "tone": "blue"}
+  ],
+  "note": "来源：RFC 2025 / compiler/rustc_borrowck/src/{borrow_set,path_utils,lib}.rs @1.91.1 / calc/01.py"
+}

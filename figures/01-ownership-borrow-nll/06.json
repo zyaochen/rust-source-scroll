@@ -1,0 +1,29 @@
+{
+  "type": "state_machine",
+  "title": "rustc_borrowck 六步 MIR 流水线与三路数据流合流",
+  "subtitle": "从 mir_promoted 克隆到 SCC 区域求解与逆后序冲突诊断（Rust 1.91.1）",
+  "badge": "编译器流水线",
+  "width": 1160,
+  "row_height": 176,
+  "states": [
+    {"id": "s1", "label": "1. 重编号 MIR", "sub": "replace_regions_in_mir 分配 RegionVid", "row": 0, "col": 0, "tone": "slate", "icon": "server"},
+    {"id": "s2", "label": "2. 采集路径与借用", "sub": "MoveData 树 + BorrowSet 映射", "row": 0, "col": 1, "tone": "teal", "icon": "server"},
+    {"id": "s3", "label": "3. MIR 类型与活跃度", "sub": "type_check 产出 outlives + liveness", "row": 0, "col": 2, "tone": "blue", "icon": "clock"},
+    {"id": "s4", "label": "4. SCC 区域求解", "sub": "RegionInferenceContext 拓扑合并", "row": 1, "col": 2, "tone": "purple", "icon": "crown"},
+    {"id": "s5", "label": "5. 三路数据流定点", "sub": "Borrows / MaybeUninit / EverInit", "row": 1, "col": 1, "tone": "amber", "icon": "clock"},
+    {"id": "s6", "label": "6. 逆后序诊断", "sub": "MirBorrowckCtxt 查冲突与非法移动", "row": 1, "col": 0, "tone": "green", "icon": "crown"}
+  ],
+  "transitions": [
+    {"from": "s1", "to": "s2", "label": "克隆 body", "tone": "slate", "curve": -16},
+    {"from": "s2", "to": "s3", "label": "DenseLocationMap", "tone": "teal", "curve": -16},
+    {"from": "s3", "to": "s4", "label": "跳过 boring locals", "tone": "blue", "curve": 24},
+    {"from": "s4", "to": "s5", "label": "OutOfScopePrecomputer", "tone": "purple", "curve": 16},
+    {"from": "s5", "to": "s6", "label": "合流 BorrowckDomain", "tone": "green", "curve": 16}
+  ],
+  "guards_title": "关键工程优化（Rust 1.91.1 源码实测）",
+  "guards": [
+    "SCC 压缩位集合：256 区域/640 点函数把 scc_values 从 20,480 B 压至 4,160 B（-79.7%）",
+    "闭包优先：root_cx.do_mir_borrowck 先检嵌套闭包再回传外层，opaque 类型统一汇合"
+  ],
+  "note": "来源：compiler/rustc_borrowck/src/{root_cx,lib,nll,region_infer/mod,dataflow}.rs @1.91.1 / calc/01.py"
+}

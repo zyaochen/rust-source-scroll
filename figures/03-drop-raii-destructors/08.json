@@ -1,0 +1,73 @@
+{
+  "type": "log_tape",
+  "title": "Drop Panic 触发容器双释放与先改不变量修复",
+  "subtitle": "对照 CVE-2021-31162 / smallvec / lru 故障模式：drop_in_place 先于状态收缩，展开即二次释放",
+  "badge": "事故剖面",
+  "width": 1160,
+  "panels": [
+    {
+      "label": "(a) 缺陷路径：先 drop_in_place / 删节点，再更新 ptr/len 或 detach() -> Panic 跳过更新致双释放",
+      "replicas": [
+        {
+          "label": "CVE-2021-31162",
+          "role": "Rust 1.48–1.51",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "drop_in_place", "state": "conflict"},
+            {"idx": 2, "term": 2, "cmd": "Drop panic", "state": "conflict"},
+            {"idx": 3, "term": 3, "cmd": "ptr 更新跳过", "state": "ghost"},
+            {"idx": 4, "term": 4, "cmd": "展开二次 Drop", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "lru#238 (2026)",
+          "role": "RUSTSEC-0253",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "pop 释放键", "state": "conflict"},
+            {"idx": 2, "term": 2, "cmd": "Key::drop 崩", "state": "conflict"},
+            {"idx": 3, "term": 3, "cmd": "detach 跳过", "state": "ghost"},
+            {"idx": 4, "term": 4, "cmd": "淘汰触发 UAF", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "核心失误：调用可能 panic 的 drop_in_place 前未先收缩 len/摘除链表指针，展开读到脏元信息引发 CWE-415/416"
+    },
+    {
+      "label": "(b) 修复路径：先缩 len / 摘链（泄漏放大）并挂 DropGuard，Panic 时宁可泄漏也绝不双释放",
+      "replicas": [
+        {
+          "label": "Vec::drain 修复",
+          "role": "Rust 1.91 alloc",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 100, "cmd": "set_len(100)", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "建 DropGuard", "state": "committed"},
+            {"idx": 3, "term": 90, "cmd": "drop_in_place", "state": "committed"},
+            {"idx": 4, "term": 800, "cmd": "Guard 搬回尾", "state": "committed"}
+          ]
+        },
+        {
+          "label": "forget(drain)",
+          "role": "泄漏放大安全",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 100, "cmd": "存活 0..100", "state": "committed"},
+            {"idx": 2, "term": 10, "cmd": "消费 10 项", "state": "committed"},
+            {"idx": 3, "term": 890, "cmd": "安全漏 890 项", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "len=1000 漏忘 drain(100..200) 消费 10 项后安全泄漏 890 项(89.0%)，零 UAF（来源：alloc/src/vec/drain.rs @1.91.1 / calc/03.py）"
+    }
+  ],
+  "note": "RS-03 第 5 章：Drop Panic 触发容器双释放的故障时序与先改不变量 + DropGuard 修复对比。"
+}

@@ -1,0 +1,85 @@
+{
+  "type": "matrix_diff",
+  "title": "六种 Rust 析构控制机制在布局与展开安全上的对照",
+  "subtitle": "从零成本安全默认到 unsafe 底层接管，对比空间成本、panic 展开行为与高发风险",
+  "badge": "机制对照",
+  "width": 1220,
+  "name_col_width": 196,
+  "name_col_title": "析构控制机制",
+  "columns": ["空间与零成本开销", "Unwind / Panic 行为", "安全级别与不变量", "典型适用场景"],
+  "rows": [
+    {
+      "name": "默认 Drop + 字段排序",
+      "subtitle": "RFC 1857 规格",
+      "badge": "默认首选",
+      "tone": "green",
+      "cells": [
+        "0 B 结构体开销；仅条件分支在栈帧加 1 B bool",
+        "展开按作用域逆序自动清理；双重 panic 立即 abort",
+        "100% 安全 Rust，编译期 dropck 兜底",
+        "95% 以上业务对象与 FFI 依赖顺序控制（依赖者在前）"
+      ]
+    },
+    {
+      "name": "Option<T>::take()",
+      "subtitle": "安全可空移出",
+      "badge": "安全移出",
+      "tone": "blue",
+      "cells": [
+        "NonNull/Vec 借 niche 0 B；usize 等无 niche 涨 8->16 B",
+        "take() 置 None 后 panic 展开绝不二次析构",
+        "100% 安全 Rust，运行期分支判空",
+        "在 Drop::drop(&mut self) 中按值消费内部资源"
+      ]
+    },
+    {
+      "name": "ManuallyDrop<T>",
+      "subtitle": "Rust 1.20 稳定",
+      "badge": "零开销接管",
+      "tone": "purple",
+      "cells": [
+        "#[repr(transparent)] 0 B 开销，完整保留 niche",
+        "屏蔽自动析构；需自行防 drop 后再读或双释放",
+        "take/drop 均 unsafe；含 Box 析构后移动有 UB（RFC 3336）",
+        "union 字段、自定义容器析构与无损拆分 Vec/String"
+      ]
+    },
+    {
+      "name": "DropGuard<T, F>",
+      "subtitle": "1.91 Nightly / 局部模式",
+      "badge": "异常安全",
+      "tone": "teal",
+      "cells": [
+        "两枚 ManuallyDrop<T/F>，零堆分配",
+        "即使中段 drop_in_place panic，展开仍触发收尾闭包",
+        "封装 unsafe take；into_inner 取消守卫且不漏捕获变量",
+        "Vec::drain / IntoIter 尾部归位与事务状态恢复"
+      ]
+    },
+    {
+      "name": "core::mem::forget",
+      "subtitle": "RFC 1066 安全函数",
+      "badge": "跳过析构",
+      "tone": "amber",
+      "cells": [
+        "一行 ManuallyDrop::new(t)，零运行期开销",
+        "永久不调用 Drop；仅在前置转移后置调用有 panic 窗",
+        "安全函数（内存安全不靠 Drop），易致泄漏",
+        "所有权交由 C FFI 侧释放，优先改用 ManuallyDrop 前置"
+      ]
+    },
+    {
+      "name": "panic = \"abort\"",
+      "subtitle": "Profile 编译选项",
+      "badge": "剥离展开",
+      "tone": "red",
+      "cells": [
+        "彻底剥离 landing pad 与 Cleanup 表，缩减二进制",
+        "panic 直接终止进程，栈上全部 Drop 均不运行",
+        "避免展开期二次破坏，但丧失外部锁/临时文件清理",
+        "嵌入式/高性能无恢复进程，配合 OS 回收 fd 与内存"
+      ]
+    }
+  ],
+  "note": "RS-03 第 4 章：六种 Rust 析构控制机制横向对照矩阵（来源：Rust 1.91.1 std/core 源码与 calc/03.py）。"
+}

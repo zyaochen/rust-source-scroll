@@ -1,0 +1,33 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "Dropck 严格存活边界与 PhantomData/may_dangle",
+  "subtitle": "自定义 Drop 强制泛型参数严格活得比自己长；Vec/IntoIter 靠 #[may_dangle] 与 PhantomData<T> 精准放行",
+  "badge": "所有权边界",
+  "body_height": 470,
+  "nodes": [
+    {"id": "nodrop", "label": "无 Drop 结构体", "tag": "'a: 'b 同寿命可过", "angle": -90, "tone": "green", "icon": "server"},
+    {"id": "impldrop", "label": "impl Drop 泛型", "tag": "要求严格 outlive", "angle": -18, "tone": "amber", "icon": "clock"},
+    {"id": "eyepatch", "label": "#[may_dangle] T", "tag": "Nightly 承诺不读 T", "angle": 54, "tone": "purple", "icon": "crown"},
+    {"id": "phantom", "label": "PhantomData<T>", "tag": "向 dropck 声明拥有 T", "angle": 126, "tone": "blue", "icon": "server"},
+    {"id": "md", "label": "ManuallyDrop<T>", "tag": "无 drop glue 阻断检查", "angle": 198, "tone": "red", "icon": "crash"}
+  ],
+  "groups": [
+    {"label": "触发 dropck 存活校验", "members": ["impldrop", "phantom"], "tone": "amber"},
+    {"label": "标准库容器安全组合 (Vec / Box)", "members": ["eyepatch", "phantom"], "tone": "blue"}
+  ],
+  "edges": [
+    {"from": "nodrop", "to": "impldrop", "label": "添加 impl Drop 变严", "tone": "amber", "curve": 18},
+    {"from": "impldrop", "to": "eyepatch", "label": "unsafe impl 豁免", "tone": "purple", "curve": 16},
+    {"from": "eyepatch", "to": "phantom", "label": "须配 PhantomData 防漏检", "tone": "blue", "curve": 18},
+    {"from": "md", "to": "nodrop", "label": "屏蔽自动析构", "tone": "red", "dashed": true, "curve": -16}
+  ],
+  "side_notes": [
+    {
+      "title": "三条 Dropck 准则",
+      "text": "1) 无 drop glue 则无需严格 outlive；2) 实现 Drop 时全部泛型参数必须存活；3) #[may_dangle]（RFC 1327）需配 PhantomData<T> 通知编译器 T 自身析构会运行（来源：rustc_traits/src/dropck_outlives.rs @1.91.1）。",
+      "tone": "blue"
+    }
+  ],
+  "note": "RS-03 第 3 章：Drop Check（dropck）的存活约束、PhantomData 所有权声明与 #[may_dangle] 豁免关系。"
+}

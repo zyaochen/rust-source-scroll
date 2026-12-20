@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "&'a mut &'a T 不变性锁死与 &'b mut &'a T 解耦时序",
+  "subtitle": "外层与内层复用同一 'a 迫使可变借用延展至整段 'a，拆出独立外层 'b 即可提前释放独占借用",
+  "badge": "借用时序",
+  "width": 1140,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "val", "label": "local: &'a str", "role": "被借用槽位", "tone": "blue", "icon": "server"},
+    {"id": "same", "label": "foo(&'a mut &'a T)", "role": "错误：共用 'a", "tone": "red", "icon": "crash"},
+    {"id": "split", "label": "bar(&'b mut &'a T)", "role": "正确：拆出 'b", "tone": "green", "icon": "crown"},
+    {"id": "caller", "label": "后续只读使用", "role": "println!(local)", "tone": "teal", "icon": "clock"}
+  ],
+  "events": [
+    {"node": "same", "t": 2.4, "kind": "dot", "label": "T = &'a str 不变，&mut 锁死至整段 'a", "pos": "above", "tone": "red"},
+    {"node": "split", "t": 3.8, "kind": "commit", "label": "NLL 于 'b 末提前释放 &mut", "pos": "above", "tone": "green"},
+    {"node": "caller", "t": 6.4, "kind": "crash", "label": "E0502：仍被 foo 的 &mut 锁定", "pos": "below", "tone": "red"},
+    {"node": "caller", "t": 5.3, "kind": "commit", "label": "bar 路径：合法读取 &local", "pos": "above", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "val", "to": "same", "t1": 0.9, "t2": 1.8, "label": "&'a mut local (同生命周期)", "mono": true, "tone": "red"},
+    {"from": "val", "to": "split", "t1": 0.9, "t2": 1.8, "label": "&'b mut local ('b 协变可缩)", "mono": true, "tone": "green"},
+    {"from": "split", "to": "caller", "t1": 4.1, "t2": 5.3, "label": "'b 结束释放独占，放行 &local", "tone": "green"},
+    {"from": "same", "to": "caller", "t1": 5.5, "t2": 6.4, "label": "尝试借 &local 触发冲突", "tone": "red", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "caller", "t": 7.9, "text": "根因：&'a mut T 对 T 不变，共用 'a 让外层借用无法比内层更短；拆分 'b 后 NLL 立即在调用结束回收独占借用。", "side": "bottom", "tone": "amber"}
+  ],
+  "note": "来源：The Rustonomicon Subtyping & Variance 与 compiler/rustc_hir_analysis/src/variance/constraints.rs @ Rust 1.91.1"
+}

@@ -1,0 +1,34 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "outlives 偏序格与对象默认生命周期边界作用域",
+  "subtitle": "'long: 'short 定义亚型关系，最内层容器决定 dyn Trait 的默认生命周期边界",
+  "badge": "作用域拓扑",
+  "width": 1140,
+  "body_height": 470,
+  "nodes": [
+    {"id": "static", "label": "'static", "tag": "格顶（最长）", "angle": -90, "tone": "blue", "icon": "crown"},
+    {"id": "early", "label": "'a (Free)", "tag": "函数入参域", "angle": -18, "tone": "teal", "icon": "server"},
+    {"id": "local", "label": "'b (Local)", "tag": "局部借用域", "angle": 54, "tone": "green", "icon": "server"},
+    {"id": "u1", "label": "Placeholder U1", "tag": "for<'x> 子宇宙", "angle": 126, "tone": "purple", "icon": "server"},
+    {"id": "empty", "label": "empty(Un)", "tag": "格底（最短）", "angle": 198, "tone": "slate", "icon": "server"}
+  ],
+  "groups": [
+    {"label": "Box<dyn Trait> 默认边界 (+ 'static)", "members": ["static", "early"], "tone": "blue"},
+    {"label": "&'a dyn Trait 默认边界 (+ 'a)", "members": ["early", "local"], "tone": "green"},
+    {"label": "高阶子宇宙（与外部参数不可互比）", "members": ["u1", "empty"], "tone": "purple"}
+  ],
+  "edges": [
+    {"from": "static", "to": "early", "label": "'static: 'a", "tone": "blue", "curve": 14},
+    {"from": "early", "to": "local", "label": "'a: 'b", "tone": "green", "curve": 14},
+    {"from": "static", "to": "u1", "label": "'static: '!1", "tone": "purple", "dashed": true, "curve": -18}
+  ],
+  "side_notes": [
+    {
+      "title": "默认对象边界规则",
+      "text": "RFC 599/1156：最内层容器定界。Box<dyn T> 无容器边界故默认 +'static；&'a dyn T 含 T: 'a 隐式要求故默认 +'a；&'a Box<dyn T> 仍是 +'static。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：compiler/rustc_type_ir/src/region_kind.rs @ Rust 1.91.1 与 Rust Reference Lifetime Elision (RFC 599/1156)"
+}

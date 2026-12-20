@@ -1,0 +1,26 @@
+{
+  "type": "state_machine",
+  "title": "MIR Drop Elaboration 四种 DropStyle 状态机",
+  "subtitle": "rustc 凭 MaybeInitialized 与 MaybeUninitialized 双不动点数据流，按需才注入 1 B bool 栈标记",
+  "badge": "编译状态机",
+  "row_height": 176,
+  "states": [
+    {"id": "dead", "label": "Dead (静态未初始化)", "sub": "init=false；删除 Drop 改为 Goto，0 字节标记", "row": 0, "col": 0, "tone": "slate", "icon": "server"},
+    {"id": "stat", "label": "Static (静态必初始化)", "sub": "init=true, uninit=false；直接调 drop glue，0 标记", "row": 0, "col": 1, "tone": "green", "icon": "crown"},
+    {"id": "cond", "label": "Conditional (条件初始化)", "sub": "init & uninit & !multipart；栈上建 1 B bool 标记", "row": 1, "col": 0, "tone": "amber", "icon": "clock"},
+    {"id": "open", "label": "Open (部分移动展开)", "sub": "init & uninit & multipart；拆解逐字段递归判定", "row": 1, "col": 1, "tone": "blue", "icon": "bolt"}
+  ],
+  "transitions": [
+    {"from": "dead", "to": "stat", "label": "全路径赋值初始化", "tone": "green", "curve": -20},
+    {"from": "stat", "to": "dead", "label": "全路径 move 移出", "tone": "slate", "curve": 22},
+    {"from": "stat", "to": "cond", "label": "if 分支条件 move/init", "tone": "amber", "curve": -24},
+    {"from": "stat", "to": "open", "label": "无自定义 Drop 且移出单字段", "tone": "blue", "curve": 30},
+    {"from": "open", "to": "cond", "label": "某子字段仍分支依赖", "tone": "purple", "style": "dashed", "curve": 22}
+  ],
+  "guards_title": "ElaborateDrops 核心不变量（compiler/rustc_mir_transform/src/elaborate_drops.rs @1.91.1）",
+  "guards": [
+    "先用 needs_drop() 过滤 Copy/无析构类型，MoveData 仅追踪真正需要析构的 MovePath",
+    "compute_dead_unwinds 剪除不可达 unwind 清理边；带自定义 Drop 的类型禁止部分移动，不进入 Open"
+  ],
+  "note": "RS-03 第 2 章：MIR ElaborateDrops 双数据流判定与四种 DropStyle 转换。"
+}

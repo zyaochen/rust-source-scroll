@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "Rust 生命周期体系十年演进：从手动标注到精准捕获",
+  "subtitle": "从 1.0 前的省略与 variance 推理，到 Rust 1.82–1.87 的 use<..> 与 Edition 2024",
+  "badge": "演进链",
+  "width": 1220,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "Rust 1.0 前 (2014–2015)",
+      "title": "RFC 141 / 387 / 738",
+      "problem": "处处手写 'a 与显式协变标记，闭包难表达任意生命周期",
+      "breakthrough": "省略规则消掉约 87% 标注，引入 for<'a> 与全 crate variance 推理",
+      "new_pain": "投影与隐式边界良构性存在缺口（#25860 于 1.0 后 13 天曝光）",
+      "tone": "slate"
+    },
+    {
+      "era": "Rust 1.0–1.4 (2015)",
+      "title": "RFC 599 / 1156 / 1214",
+      "problem": "Box<dyn Trait> 生命周期模糊，关联类型 outlives 缺少 WF 校验",
+      "breakthrough": "确立 trait object 默认边界与 RFC 1214 良构性检查框架",
+      "new_pain": "结构体每持有一个 &'a T 就必须手写 where T: 'a",
+      "tone": "amber"
+    },
+    {
+      "era": "Rust 1.30–1.31 (2018)",
+      "title": "RFC 2093 + 2018 省略",
+      "problem": "泛型结构体 outlives 样板冗长，impl 头无法写匿名 '_",
+      "breakthrough": "结构体按字段不动点自动推导 T: 'a，impl 块允许省略命名生命周期",
+      "new_pain": "Rust 2021 的 RPIT 不自动捕获生命周期，逼出 Captures 技巧",
+      "tone": "teal"
+    },
+    {
+      "era": "Rust 1.82–1.87 (2024–2025)",
+      "title": "RFC 3498 / 3617 + #129021",
+      "problem": "RPIT 捕获规则割裂，#25860 函数指针强转漏洞悬置 9.3 年",
+      "breakthrough": "1.82/1.87 稳定 use<..>，Edition 2024 默认全捕获，1.83 封堵非高阶 #25860",
+      "new_pain": "高阶 fn 指针与隐式边界的根治仍待新一代 trait solver",
+      "tone": "blue"
+    }
+  ],
+  "branches": [
+    {
+      "title": "精确捕获路线（Rust 1.82+）",
+      "detail": "返回位置 impl Trait 用 + use<'a> 精确声明捕获集合，消除过捕获锁借用",
+      "tone": "green"
+    },
+    {
+      "title": "类型系统根治路线（进行中）",
+      "detail": "新一代 trait solver 在 binder 内编码 implied bounds，彻底封堵高阶 #25860",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "演进规律",
+      "text": "Rust 从未在语法里引入 Java 式通配符，而是把复杂度沉进编译器不动点推理与 PhantomData 零字节契约。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：RFC 141/387/599/738/1156/1214/2093/3498/3617、Rust 1.30–1.87 release notes、PR #129021 与 calc/02.py"
+}

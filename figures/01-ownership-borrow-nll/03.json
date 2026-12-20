@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "借用冲突矩阵：读写、预约与激活在 MIR 中的精确判定",
+  "subtitle": "对应 rustc_borrowck/src/lib.rs check_access_for_conflict 的分支表",
+  "badge": "冲突矩阵",
+  "width": 1160,
+  "name_col_width": 200,
+  "name_col_title": "当前访问动作",
+  "columns": ["已有 Shared (&T)", "已有 Fake (Deep/Shallow)", "已有 Mut 未激活 (预约期)", "已有 Mut 已激活 (&mut T)"],
+  "rows": [
+    {
+      "name": "Read (Copy / &T)",
+      "subtitle": "共享读或拷贝",
+      "badge": "只读共存",
+      "tone": "green",
+      "cells": [
+        "放行：多只读引用自由共存",
+        "放行：match guard 伪借用兼容读",
+        "放行：!is_active() 允许预约期读",
+        "冲突 (E0502/E0503)：独占写期禁读"
+      ]
+    },
+    {
+      "name": "Reservation",
+      "subtitle": "两阶段预约开始",
+      "badge": "RFC 2025",
+      "tone": "blue",
+      "cells": [
+        "放行：历史兼容（#56254 张力点）",
+        "放行：不干扰 match 判别式守卫",
+        "冲突 (E0499)：两份预约彼此互斥",
+        "冲突 (E0499)：已有激活可变借用"
+      ]
+    },
+    {
+      "name": "Activation",
+      "subtitle": "两阶段调用激活",
+      "badge": "独占升级",
+      "tone": "amber",
+      "cells": [
+        "冲突 (E0502)：激活点禁存重叠读",
+        "冲突 (E0510)：match 守卫内禁改",
+        "跳过自身；他借用冲突 (E0499)",
+        "冲突 (E0499)：双激活独占必互斥"
+      ]
+    },
+    {
+      "name": "Write / Move / Drop",
+      "subtitle": "赋值、移出或销毁",
+      "badge": "破坏性写",
+      "tone": "red",
+      "cells": [
+        "冲突 (E0505/E0506)：借用期禁改移",
+        "Shallow Move 交初始化检查；余冲突",
+        "冲突 (E0503/E0506)：预约期仍禁写",
+        "冲突 (E0499/E0506)：独占期内禁写"
+      ]
+    }
+  ],
+  "note": "来源：compiler/rustc_borrowck/src/lib.rs:1251-1365 & places_conflict.rs @1.91.1"
+}

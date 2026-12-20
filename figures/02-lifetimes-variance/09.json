@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "生命周期与 variance 报错排障四步决策树",
+  "subtitle": "先定位是不变性锁定、高阶推导缺失、RPIT 过捕获还是自定义指针标记误设",
+  "badge": "排障决策",
+  "width": 1160,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "报错是否出现在 &mut / Cell / 含 &'a mut &'a T 的调用处？"},
+    {"id": "o_inv", "kind": "recommend", "label": "拆分外层与内层生命周期（&'b mut &'a T）", "detail": "避免 &mut 内部不变性把短借用拉长到整个 'a；或改返回新引用而非原位重写", "tone": "blue"},
+    {"id": "q2", "kind": "question", "label": "报错是否涉及闭包或函数项无法满足 for<'a> Fn(&'a T)？"},
+    {"id": "o_hrtb", "kind": "recommend", "label": "注入预期签名或剥离 where 句中的早绑定", "detail": "经 fn helper<F: Fn(&T)->&T>(f: F)->F 传入闭包，去掉无谓 'a: 'a 恢复 late-bound", "tone": "green"},
+    {"id": "q3", "kind": "question", "label": "是否为 Edition 2024 / impl Trait 返回值意外锁住无关借用？"},
+    {"id": "o_use", "kind": "recommend", "label": "在返回位置显式标注 + use<'a, T> 精确捕获", "detail": "Rust 1.82（普通函数）与 1.87（trait 方法）原生支持，剔除未捕获的生命周期参数", "tone": "teal"},
+    {"id": "o_ph", "kind": "recommend", "label": "核查裸指针 / NonNull 的 PhantomData 契约", "detail": "含内部写时叠加 PhantomData<Cell<T>> 或 <&'a mut T> 强制不变，防 UAF", "tone": "amber"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：用 unsafe transmute 或 *const 强行抹平 variance 报错", "detail": "绕过编译期不变性检查直接复现 cell-project / qcell / self_cell 类内存破坏漏洞", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_inv", "label": "是（不变性锁死）", "tone": "blue"},
+    {"from": "q1", "to": "q2", "label": "否", "tone": "slate"},
+    {"from": "q2", "to": "o_hrtb", "label": "是（高阶/早晚绑定）", "tone": "green"},
+    {"from": "q2", "to": "q3", "label": "否", "tone": "slate"},
+    {"from": "q3", "to": "o_use", "label": "是（RPIT 过捕获）", "tone": "teal"},
+    {"from": "q3", "to": "o_ph", "label": "否（自定义 unsafe 容器）", "tone": "amber"},
+    {"from": "o_ph", "to": "warn", "label": "误用警示", "tone": "red"}
+  ],
+  "note": "来源：Rust 1.82–1.91.1 编译器规则与 RUSTSEC-2020-0164 / 2022-0007 / 2023-0070 教训汇总"
+}

@@ -1,0 +1,61 @@
+{
+  "type": "evolution_chain",
+  "title": "Rust 析构四代演进：从内联标记到 2024 收窄",
+  "subtitle": "Rust 1.0 至 1.91 围绕去除内联 Drop Flag、稳定顺序、强化 panic 安全与收窄临时作用域演进",
+  "badge": "演进链",
+  "cols": 4,
+  "steps": [
+    {
+      "era": "Rust 1.0 (2015)",
+      "title": "内联 Drop Flag + 模糊顺序",
+      "problem": "结构体隐藏 1 B 标记致 8 B 膨胀至 16 B 并破坏 FFI",
+      "breakthrough": "Drop 特征与 RAII 零 GC 模型确立，mem::forget 安全化",
+      "new_pain": "移动需置零写回，且字段析构顺序未进语言规格",
+      "tone": "slate"
+    },
+    {
+      "era": "Rust 1.12–1.22 (2016–2017)",
+      "title": "MIR 栈标记 + 稳定顺序 + ManuallyDrop",
+      "problem": "静态可判路径仍背负内联标记，手动控析构只能套 Option",
+      "breakthrough": "1.13 移除内联标记迁入栈帧；1.20 稳 ManuallyDrop；RFC 1857 锁顺序",
+      "new_pain": "Drop 内二次 panic 与 Box+ManuallyDrop 移动仍藏陷阱",
+      "tone": "blue"
+    },
+    {
+      "era": "Rust 1.52–1.71 (2021–2023)",
+      "title": "修标准库双释放 + 重构递归 Panic",
+      "problem": "CVE-2021-31162 暴露 Drop panic 双释放，递归 panic 语义混乱",
+      "breakthrough": "1.52 修 Vec::from_iter；1.71 允许 Drop 内 catch_unwind 截获二次 panic",
+      "new_pain": "if let 与尾表达式临时值延活过长，常引发锁死锁与 E0597",
+      "tone": "amber"
+    },
+    {
+      "era": "Rust 1.85–1.91 (2025)",
+      "title": "Edition 2024 收窄 + DropGuard 演进",
+      "problem": "if let 读锁跨 else 死锁；手写局部 DropGuard 样板遍布容器",
+      "breakthrough": "1.85 收窄 if let 与尾表达式临时域；1.91 推进 Nightly DropGuard",
+      "new_pain": "const Drop、AsyncDrop 与 MaybeDangling 仍处 Nightly 门控",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "安全 RAII 主路径",
+      "detail": "依赖 RFC 1857 字段正序与局部变量逆序，配合 Edition 2024 缩短临时守卫寿命",
+      "tone": "teal"
+    },
+    {
+      "title": "底层容器与 FFI 路径",
+      "detail": "用 ManuallyDrop 与 DropGuard 隔离 drop_in_place，遵循先改不变量再析构防双释放",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "版本基线",
+      "text": "来源：RFC 320/1857/3336、Rust 1.13/1.20/1.71/1.85 官方公告与 Rust 1.91.1 源码。",
+      "tone": "amber"
+    }
+  ],
+  "note": "RS-03 导读演进链：Rust 1.0 至 1.91.1 Drop 与 RAII 机制四代演进。"
+}

@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "破解借用报错 E0502/E0499 的四步工程拆解路径",
+  "subtitle": "先靠作用域与结构拆分零成本化解，切忌在热路径条件反射堆 .clone()",
+  "badge": "排障决策",
+  "width": 1160,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "借用是否只在早于写操作的前几行被读取？"},
+    {"id": "o_nll", "kind": "recommend", "label": "收缩最后使用点（利用 NLL / 提早提取 Copy 值）", "detail": "先读出标量（如 len/id）再改写容器，零分配零 unsafe", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "冲突是否落在同一结构体不同字段或容器不同元素？"},
+    {"id": "o_split", "kind": "recommend", "label": "字段拆分 / split_at_mut / get_disjoint_mut (1.86+)", "detail": "函数签名拆传独立字段引用，切片/HashMap 用标准库安全拆分", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "属于单处暂取所有权修改，还是图结构跨共享改写？"},
+    {"id": "o_take", "kind": "recommend", "label": "mem::take / mem::replace（2 次 memcpy）", "detail": "原地替换占位值拿回所有权，零堆分配完成状态迁移", "tone": "teal"},
+    {"id": "o_idx", "kind": "recommend", "label": "索引句柄 / Arena / RefCell（见 RS-15）", "detail": "把自引用与共享可变降维为 usize 下标或受检内部可变性", "tone": "purple"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：热路径盲目 .clone() 或手写 raw ptr 转 &mut", "detail": "100k req/s × 2 × 4 KiB 拷贝达 781.2 MiB/s；手写拆分漏查重叠即 UB", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_nll", "label": "是（时序可分）", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "否（确实重叠）", "tone": "blue"},
+    {"from": "q2", "to": "o_split", "label": "是（空间不相交）", "tone": "blue"},
+    {"from": "q2", "to": "q3", "label": "否（同对象耦合）", "tone": "teal"},
+    {"from": "q3", "to": "o_take", "label": "原地暂取所有权", "tone": "teal"},
+    {"from": "q3", "to": "o_idx", "label": "图/共享可变", "tone": "purple"},
+    {"from": "o_idx", "to": "warn", "label": "高发误区", "tone": "red"}
+  ],
+  "note": "来源：Rustonomicon Borrow Splitting / Rust 1.86 get_disjoint_mut / calc/01.py"
+}

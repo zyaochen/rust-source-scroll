@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "RFC 1857 析构顺序：局部变量逆序而字段正序",
+  "subtitle": "追踪含嵌套结构体与部分移动的作用域退出：c -> b.second(Open) -> a::drop -> a 字段正序",
+  "badge": "析构时序",
+  "width": 1100,
+  "lane_height": 94,
+  "nodes": [
+    {"id": "scope", "label": "作用域退出点", "role": "MIR Drop 展开驱动", "tone": "blue", "icon": "crown"},
+    {"id": "c", "label": "局部 c (第3声明)", "role": "接收 b.first 所有权", "tone": "green", "icon": "server"},
+    {"id": "b", "label": "局部 b (第2声明)", "role": "Pair 无自定义 Drop", "tone": "amber", "icon": "clock"},
+    {"id": "a", "label": "局部 a (第1声明)", "role": "Wrapper 含 Drop", "tone": "purple", "icon": "server"}
+  ],
+  "events": [
+    {"node": "c", "t": 1.8, "kind": "commit", "label": "1) 析构 Leaf(b.1)", "pos": "below", "tone": "green"},
+    {"node": "b", "t": 3.5, "kind": "dot", "label": "b.first 已移出 -> Dead", "tone": "slate"},
+    {"node": "b", "t": 4.8, "kind": "commit", "label": "2) Open 析构 b.second", "tone": "amber"},
+    {"node": "a", "t": 6.4, "kind": "commit", "label": "3) Wrapper::drop(&mut a)", "tone": "purple"},
+    {"node": "a", "t": 8.2, "kind": "commit", "label": "4-6) a.1 -> a.2 -> a.tail", "tone": "blue"}
+  ],
+  "messages": [
+    {"from": "scope", "to": "c", "t1": 0.8, "t2": 1.6, "label": "LIFO 先释放 c", "mono": true, "tone": "green"},
+    {"from": "scope", "to": "b", "t1": 2.6, "t2": 3.4, "label": "Open Drop 跳 b.first", "mono": true, "tone": "amber"},
+    {"from": "scope", "to": "a", "t1": 5.4, "t2": 6.2, "label": "先跑自身 Drop::drop", "mono": true, "tone": "purple"},
+    {"from": "a", "to": "scope", "t1": 8.6, "t2": 9.4, "label": "6 步完成，栈帧安全回收", "tone": "blue"}
+  ],
+  "callouts": [
+    {"node": "a", "t": 7.2, "text": "Wrapper 自身 Drop 先于字段执行，随后按声明正序递归：a.inner.first -> a.inner.second -> a.tail（来源：RFC 1857 / calc/03.py）。", "side": "bottom", "tone": "blue"}
+  ],
+  "note": "RS-03 第 1 章：RFC 1857 嵌套结构体与部分移动 6 步确定性析构轨迹。"
+}

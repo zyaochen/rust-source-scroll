@@ -1,0 +1,74 @@
+{
+  "type": "log_tape",
+  "title": "Move 浅拷贝 24 B 头，仅分支条件移动增 1 B 标记",
+  "subtitle": "对照静态线性移动与条件分支移动在栈帧与 ElaborateDrops 中的物理布局",
+  "badge": "布局剖面",
+  "width": 1140,
+  "panels": [
+    {
+      "label": "(a) 静态线性 Move：String(1,024 B 堆载荷) 仅浅拷 24 B 栈头，0 次堆分配，0 B drop flag",
+      "replicas": [
+        {
+          "label": "源变量 s1",
+          "role": "MovePath mp0",
+          "icon": "server",
+          "tone": "slate",
+          "commit_idx": 0,
+          "entries": [
+            {"idx": 1, "cmd": "ptr 8B(失效)", "state": "conflict"},
+            {"idx": 2, "cmd": "cap 8B(失效)", "state": "conflict"},
+            {"idx": 3, "cmd": "len 8B(失效)", "state": "conflict"},
+            {"idx": 4, "cmd": "flag: 0 B", "state": "normal"}
+          ]
+        },
+        {
+          "label": "目标变量 s2",
+          "role": "唯一拥有者",
+          "icon": "crown",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "cmd": "ptr -> 1 KiB", "state": "committed"},
+            {"idx": 2, "cmd": "cap = 1024", "state": "committed"},
+            {"idx": 3, "cmd": "len = 1024", "state": "committed"},
+            {"idx": 4, "cmd": "static drop", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "vs clone() 拷贝 1,048 B（43.7×）并触发 1 次堆分配；大栈 [u8; 4096] 按值 move 拷 4,096 B，Box 仅 8 B（512.0×）"
+    },
+    {
+      "label": "(b) 条件分支移动（if cond { drop(s1); }）：ElaborateDrops 仅对 maybe_init && maybe_uninit 分配 1 B bool",
+      "replicas": [
+        {
+          "label": "Struct 4 字段",
+          "role": "MovePath 子树",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "cmd": "f0: 确定活", "state": "committed"},
+            {"idx": 2, "cmd": "f1: 确定移", "state": "normal"},
+            {"idx": 3, "cmd": "f2: 分支移", "state": "conflict"},
+            {"idx": 4, "cmd": "f3: 确定活", "state": "committed"}
+          ]
+        },
+        {
+          "label": "栈临时 Drop Flag",
+          "role": "tcx.types.bool",
+          "icon": "clock",
+          "tone": "green",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "cmd": "_flag_f2: 1B", "state": "committed"},
+            {"idx": 2, "cmd": "f0/f1/f3: 0B", "state": "normal"},
+            {"idx": 3, "cmd": "4动态=4B", "state": "normal"},
+            {"idx": 4, "cmd": "8动态=8B", "state": "normal"}
+          ]
+        }
+      ],
+      "callout": "若外层 struct 实现了 Drop，check_movable_place 直接拒绝部分字段移出（InteriorOfTypeWithDestructor）"
+    }
+  ],
+  "note": "来源：compiler/rustc_mir_transform/src/elaborate_drops.rs & move_paths/mod.rs @1.91.1 / calc/01.py"
+}

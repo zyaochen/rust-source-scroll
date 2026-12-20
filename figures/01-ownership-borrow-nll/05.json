@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "NLL 按最后使用点结束借用：循环内查后改缩短 66.7% 区间",
+  "subtitle": "对照 Rust 2015 AST 词法块（占 9 个 MIR 点并报错）与 Rust 1.31+ NLL（仅占 3 个点）",
+  "badge": "生命周期时序",
+  "width": 1120,
+  "lane_height": 102,
+  "nodes": [
+    {"id": "ast", "label": "Rust 2015", "role": "AST 词法检查", "tone": "amber", "icon": "clock"},
+    {"id": "nll", "label": "Rust 1.31+", "role": "NLL CFG 活跃度", "tone": "blue", "icon": "crown"},
+    {"id": "data", "label": "state: Vec<u32>", "role": "被借用集合", "tone": "green", "icon": "server"}
+  ],
+  "events": [
+    {"node": "ast", "t": 1.6, "kind": "dot", "label": "loc 2 借用起 (词法 9 点)", "pos": "above", "tone": "amber"},
+    {"node": "ast", "t": 5.8, "kind": "crash", "label": "loc 6 写冲突 E0502", "pos": "above", "tone": "red"},
+    {"node": "ast", "t": 9.1, "kind": "dot", "label": "loc 10 花括号处才释放", "pos": "above", "tone": "slate"},
+    {"node": "nll", "t": 1.6, "kind": "dot", "label": "loc 2 借用起 (NLL 3 点)", "pos": "above", "tone": "blue"},
+    {"node": "nll", "t": 4.2, "kind": "commit", "label": "loc 4 last use 立即释放", "pos": "above", "tone": "green"},
+    {"node": "data", "t": 6.6, "kind": "commit", "label": "loc 6 安全可变写入", "pos": "below", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "ast", "to": "data", "t1": 1.6, "t2": 2.4, "label": "r = &state[i]", "mono": true, "tone": "amber"},
+    {"from": "nll", "to": "data", "t1": 3.2, "t2": 4.1, "label": "read(*r)", "mono": true, "tone": "blue"},
+    {"from": "nll", "to": "data", "t1": 5.8, "t2": 6.6, "label": "state.push(v)", "mono": true, "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "data", "t": 7.6, "text": "NLL 在三类常见模式中把借用活跃点数分别压低 57.1%、66.7% 与 54.5%，无需再套人工花括号。", "side": "bottom", "tone": "blue"}
+  ],
+  "note": "来源：RFC 2094 / Rust 1.31 Release Note / calc/01.py"
+}

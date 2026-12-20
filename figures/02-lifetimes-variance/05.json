@@ -1,0 +1,85 @@
+{
+  "type": "matrix_diff",
+  "title": "核心内置类型与复合构造器的 variance 矩阵",
+  "subtitle": "rustc 在 constraints.rs 与 terms.rs 中对基础类型硬编码或递归组合 xform 规则",
+  "badge": "规则对照",
+  "width": 1160,
+  "name_col_width": 205,
+  "name_col_title": "类型构造器",
+  "columns": ["对 'a 的 variance", "对 T / U 的 variance", "rustc 源码判定点", "违背此规则的安全后果"],
+  "rows": [
+    {
+      "name": "&'a T / *const T",
+      "subtitle": "只读引用与只读裸指针",
+      "badge": "协变 (+)",
+      "tone": "blue",
+      "cells": [
+        "Covariant (+)",
+        "T: Covariant (+)",
+        "constraints.rs::Ref / RawPtr (Not)",
+        "只读不可回写，允许 &'static 缩为 &'short"
+      ]
+    },
+    {
+      "name": "&'a mut T / *mut T",
+      "subtitle": "独占可变引用与可变裸指针",
+      "badge": "T 不变 (o)",
+      "tone": "red",
+      "cells": [
+        "Covariant (+)",
+        "T: Invariant (o)",
+        "constraints.rs::add_constraints_from_mt",
+        "若 T 协变，可将 &'short 写入 &'static 槽致 UAF"
+      ]
+    },
+    {
+      "name": "UnsafeCell<T>",
+      "subtitle": "内部可变性唯一根原语",
+      "badge": "硬编码 o",
+      "tone": "red",
+      "cells": [
+        "—",
+        "T: Invariant (o)",
+        "terms.rs::lang_items (unsafe_cell_type)",
+        "Cell/RefCell/Mutex 皆由此继承不变性，防共享写悬垂"
+      ]
+    },
+    {
+      "name": "PhantomData<T> / NonNull<T>",
+      "subtitle": "零字节标记与非空协变指针",
+      "badge": "协变 (+)",
+      "tone": "green",
+      "cells": [
+        "—",
+        "T: Covariant (+)",
+        "terms.rs (phantom_data) / pointer: *const T",
+        "NonNull 借 *const T 协变，暴露内部写须叠加 Cell/mut"
+      ]
+    },
+    {
+      "name": "fn(T) -> U",
+      "subtitle": "唯一逆变来源",
+      "badge": "入参逆变 (-)",
+      "tone": "purple",
+      "cells": [
+        "—",
+        "T: Contravariant (-), U: Covariant (+)",
+        "constraints.rs::add_constraints_from_sig",
+        "阻止需要 &'static 的函数伪装成接受 &'short 偷渡悬垂引用"
+      ]
+    },
+    {
+      "name": "dyn Trait<T> + 'a",
+      "subtitle": "trait 对象与关联投影",
+      "badge": "T 不变 (o)",
+      "tone": "amber",
+      "cells": [
+        "Covariant (+)",
+        "T 与投影项: Invariant (o)",
+        "constraints.rs::Dynamic / Alias(Projection)",
+        "保障虚表与关联类型投影唯一，防跨生命周期类型混淆"
+      ]
+    }
+  ],
+  "note": "来源：Rust Reference Subtyping & compiler/rustc_hir_analysis/src/variance/{terms,constraints}.rs @ Rust 1.91.1"
+}

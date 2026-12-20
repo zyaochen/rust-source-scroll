@@ -1,0 +1,72 @@
+{
+  "type": "log_tape",
+  "title": "RegionKind 八变体与编译期生命周期流转槽位",
+  "subtitle": "同一源级 'a 在 HIR、类型推导、HRTB 检查与 MIR 代码生成阶段经历不同内部形态",
+  "badge": "数据结构剖面",
+  "width": 1160,
+  "panels": [
+    {
+      "label": "(a) 普通泛型与高阶函数参数：进入函数体前完成 Early/Late 分流并进入 NLL 推导",
+      "replicas": [
+        {
+          "label": "HIR 签名阶段",
+          "role": "早期/高阶表示",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "ReEarlyParam", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "ReBound", "state": "committed"},
+            {"idx": 3, "term": 1, "cmd": "ReStatic", "state": "committed"},
+            {"idx": 4, "term": 1, "cmd": "ReError", "state": "uncommitted"}
+          ]
+        },
+        {
+          "label": "Typeck / MIR",
+          "role": "求解与擦除",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 2, "cmd": "ReLateParam", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "RePlaceholder", "state": "committed"},
+            {"idx": 3, "term": 2, "cmd": "ReVar(Vid)", "state": "committed"},
+            {"idx": 4, "term": 3, "cmd": "ReErased", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "ReBound 保留在类型中参与 TypeId 区分；进入 codegen 前所有有效 region 统一擦除为 ReErased（0 字节运行期成本）"
+    },
+    {
+      "label": "(b) RegionInferenceContext 在 MIR borrowck 里的求解结构：约束图压缩为 SCC 后单向并集传播",
+      "replicas": [
+        {
+          "label": "RegionVid 约束",
+          "role": "A: B 有向边",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "FreeRegion", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "Placeholder", "state": "committed"},
+            {"idx": 3, "term": 1, "cmd": "Existential", "state": "committed"}
+          ]
+        },
+        {
+          "label": "SCC 传播产物",
+          "role": "scc_values",
+          "icon": "crown",
+          "tone": "purple",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 2, "cmd": "liveness 点集", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "DAG 逆序并集", "state": "committed"},
+            {"idx": 3, "term": 2, "cmd": "TypeTest 核验", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "若某 FreeRegion 或 Placeholder 所属 SCC 溢出其合法宇宙或越过已知关系，check_type_tests 与区域校验报错"
+    }
+  ],
+  "note": "来源：compiler/rustc_type_ir/src/region_kind.rs 与 compiler/rustc_borrowck/src/region_infer/mod.rs @ Rust 1.91.1"
+}

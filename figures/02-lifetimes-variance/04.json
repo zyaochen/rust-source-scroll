@@ -1,0 +1,27 @@
+{
+  "type": "state_machine",
+  "title": "Variance 四元格与 solve.rs 单调下降状态机",
+  "subtitle": "所有泛型参数从 Bivariant(*) 起步，经 glb 单调下降，单变量最多跃迁 2 次必达不动点",
+  "badge": "格状态机",
+  "width": 1140,
+  "row_height": 176,
+  "states": [
+    {"id": "bi", "label": "Bivariant (*)", "sub": "初始态：未使用参数（ADT 终态报错）", "row": 0, "col": 1, "tone": "slate", "icon": "clock"},
+    {"id": "co", "label": "Covariant (+)", "sub": "A <: B => F<A> <: F<B>（如 &T / Box）", "row": 1, "col": 0, "tone": "blue", "icon": "server"},
+    {"id": "contra", "label": "Contravariant (-)", "sub": "A <: B => F<B> <: F<A>（仅 fn 参数）", "row": 1, "col": 2, "tone": "purple", "icon": "server"},
+    {"id": "inv", "label": "Invariant (o)", "sub": "吸收底态：须精确相等（如 &mut T / UnsafeCell）", "row": 2, "col": 1, "tone": "red", "icon": "crown"}
+  ],
+  "transitions": [
+    {"from": "bi", "to": "co", "label": "glb(*, +) = +", "tone": "blue", "curve": -16},
+    {"from": "bi", "to": "contra", "label": "glb(*, -) = -", "tone": "purple", "curve": 16},
+    {"from": "bi", "to": "inv", "label": "glb(*, o) = o", "tone": "red", "curve": 0},
+    {"from": "co", "to": "inv", "label": "遇 - 或 o：glb(+, -) = o", "tone": "red", "curve": 18},
+    {"from": "contra", "to": "inv", "label": "遇 + 或 o：glb(-, +) = o", "tone": "red", "curve": -18}
+  ],
+  "guards_title": "solve.rs 收敛与收尾护栏（Rust 1.91.1）",
+  "guards": [
+    "单调有界：每变量高度为 2，最多下降 2 次；对 V 变量 C 条约束，总状态更新 <= 2V，迭代轮次线性封顶（calc/02.py 复算 3 跳链 4 轮收敛）",
+    "后处理强制规则：所有 const 泛型参数强制 Invariant；FnDef 未使用的 Bivariant 参数强制改为 Invariant，ADT 残留 * 则报 E0392"
+  ],
+  "note": "来源：compiler/rustc_hir_analysis/src/variance/solve.rs @ Rust 1.91.1 与 Altidor et al. (PLDI 2011)"
+}

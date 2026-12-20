@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "Rust 1.91.1 四类可变借用的两阶段资格与语义边界",
+  "subtitle": "仅 rustc_hir_typeck 显式标 AllowTwoPhase::Yes 的三类隐式借用可延迟激活",
+  "badge": "资格对照",
+  "width": 1160,
+  "name_col_width": 204,
+  "name_col_title": "可变借用来源",
+  "columns": ["AllowTwoPhase", "典型语法示例", "rustc 源码触发点", "语义与限制说明"],
+  "rows": [
+    {
+      "name": "方法自动引用",
+      "subtitle": "&mut self autoref",
+      "badge": "启用",
+      "tone": "blue",
+      "cells": [
+        "Yes (TwoPhaseBorrow)",
+        "vec.push(vec.len())",
+        "rustc_hir_typeck/src/method/confirm.rs",
+        "最常见场景；接收者预约后允许实参只读同一对象"
+      ]
+    },
+    {
+      "name": "实参隐式重借",
+      "subtitle": "函数调用 reborrow",
+      "badge": "启用",
+      "tone": "green",
+      "cells": [
+        "Yes (TwoPhaseBorrow)",
+        "f(r, r.len()) // r: &mut Vec",
+        "rustc_hir_typeck/src/fn_ctxt/checks.rs",
+        "对已有 &mut 隐式重借进参数时延迟至调用点激活"
+      ]
+    },
+    {
+      "name": "重载复合赋值",
+      "subtitle": "+= / -= 等运算符",
+      "badge": "启用",
+      "tone": "teal",
+      "cells": [
+        "Yes (TwoPhaseBorrow)",
+        "buf += buf.len()",
+        "rustc_hir_typeck/src/op.rs",
+        "左值隐式 &mut self 预约，允许右值读取同一绑定"
+      ]
+    },
+    {
+      "name": "显式 &mut / ref mut",
+      "subtitle": "用户手写可变借用",
+      "badge": "永不启用",
+      "tone": "red",
+      "cells": [
+        "No (Default)",
+        "let r = &mut vec; vec.len();",
+        "MIR 直接生成 MutBorrowKind::Default",
+        "立即激活独占；#56254 共享重叠摩擦阻碍 #49434 泛化"
+      ]
+    }
+  ],
+  "note": "来源：rustc-dev-guide two-phase-borrows / rustc_hir_typeck @1.91.1 / rust-lang/rust#56254"
+}

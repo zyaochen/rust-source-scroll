@@ -1,0 +1,85 @@
+{
+  "type": "matrix_diff",
+  "title": "PhantomData 零字节模式：variance、Send/Sync 与 dropck 对照",
+  "subtitle": "所有变体均为 0 B / align 1，但对编译期三项静态分析（variance、auto trait、dropck）影响迥异",
+  "badge": "零字节契约",
+  "width": 1160,
+  "name_col_width": 235,
+  "name_col_title": "PhantomData 模式",
+  "columns": ["variance ('a / T)", "auto trait (Send / Sync)", "dropck / #[may_dangle]", "典型使用场景"],
+  "rows": [
+    {
+      "name": "PhantomData<T>",
+      "subtitle": "逻辑拥有 T",
+      "badge": "所有权标记",
+      "tone": "blue",
+      "cells": [
+        "'a: — / T: Covariant (+)",
+        "继承 T 的 Send 与 Sync",
+        "视为拥有 T，阻止 #[may_dangle] 悬垂",
+        "Vec<T> / RawVec<T> 堆容器搭配 NonNull<T>"
+      ]
+    },
+    {
+      "name": "PhantomData<&'a T>",
+      "subtitle": "逻辑只读借用",
+      "badge": "双协变 (+/+)",
+      "tone": "green",
+      "cells": [
+        "'a: + / T: +",
+        "Send+Sync 需 T: Sync",
+        "允许悬垂（仅借用不析构 T）",
+        "只读切片迭代器 Iter<'a, T>（16 B）"
+      ]
+    },
+    {
+      "name": "PhantomData<&'a mut T>",
+      "subtitle": "逻辑可变借用",
+      "badge": "'a:+ / T:o",
+      "tone": "amber",
+      "cells": [
+        "'a: + / T: Invariant (o)",
+        "继承 T 的 Send 与 Sync",
+        "允许悬垂（仅借用不析构 T）",
+        "可变迭代器 IterMut<'a, T> 搭配 NonNull<T>"
+      ]
+    },
+    {
+      "name": "PhantomData<*const T> / *mut T",
+      "subtitle": "剥夺并发自动穿透",
+      "badge": "!Send + !Sync",
+      "tone": "slate",
+      "cells": [
+        "*const: T:+ / *mut: T:o",
+        "同时剥夺 Send 与 Sync",
+        "允许悬垂（裸指针不表所有权）",
+        "stable 下强制类型不可跨线程共享或转移"
+      ]
+    },
+    {
+      "name": "PhantomData<fn(T)> / fn(T)->T",
+      "subtitle": "仅调 variance 不损并发",
+      "badge": "无条件 Send+Sync",
+      "tone": "purple",
+      "cells": [
+        "fn(T): T:- / fn(T)->T: T:o",
+        "无条件保持 Send + Sync",
+        "允许悬垂（不声明拥有 T）",
+        "为句柄/标记类型锁定 T 不变性且不破坏并发"
+      ]
+    },
+    {
+      "name": "PhantomData<Cell<&'a ()>>",
+      "subtitle": "锁死生命周期 'a",
+      "badge": "'a 不变 (o)",
+      "tone": "red",
+      "cells": [
+        "'a: Invariant (o) / T: —",
+        "Send + !Sync（借 Cell 去 Sync）",
+        "允许悬垂",
+        "生成品牌生命周期（如 thread::scope / GhostCell 令牌）"
+      ]
+    }
+  ],
+  "note": "来源：The Rustonomicon PhantomData 表、library/core/src/marker.rs @ Rust 1.91.1 与 calc/02.py 复算结果"
+}

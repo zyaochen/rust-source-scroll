@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "Edition 2024 收窄 if let 与尾表达式临时域",
+  "subtitle": "对比 Rust 2021 与 2024：if let 判别式临时读锁在进 else 前释放，消除同线程读写自锁",
+  "badge": "版本时序",
+  "width": 1100,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "e21", "label": "Rust 2021 if let", "role": "临时值延活至 else 后", "tone": "red", "icon": "crash"},
+    {"id": "e24", "label": "Rust 2024 if let", "role": "进 else 前即 Drop", "tone": "green", "icon": "crown"},
+    {"id": "t21", "label": "2021 尾表达式", "role": "临时值晚于局部 c", "tone": "amber", "icon": "clock"},
+    {"id": "t24", "label": "2024 尾表达式", "role": "临时值先于局部 c", "tone": "blue", "icon": "server"}
+  ],
+  "events": [
+    {"node": "e21", "t": 1.6, "t2": 8.6, "kind": "gc_pause", "label": "ReadGuard 跨 else 仍存活", "pos": "above", "tone": "red"},
+    {"node": "e21", "t": 6.4, "kind": "crash", "label": "else 内 write() 自锁", "tone": "red"},
+    {"node": "e24", "t": 1.6, "t2": 4.2, "kind": "gc_pause", "label": "ReadGuard 判别期存活", "pos": "above", "tone": "green"},
+    {"node": "e24", "t": 4.4, "kind": "commit", "label": "进 else 前先解锁", "tone": "green"},
+    {"node": "e24", "t": 6.8, "kind": "commit", "label": "write() 安全拿到写锁", "tone": "blue"},
+    {"node": "t21", "t": 5.5, "kind": "crash", "label": "先 drop(c) 致 E0597", "pos": "below", "tone": "amber"},
+    {"node": "t24", "t": 5.5, "kind": "commit", "label": "先 drop(Ref) 再 drop(c)", "tone": "blue"}
+  ],
+  "messages": [
+    {"from": "e21", "to": "e24", "t1": 4.2, "t2": 4.8, "label": "if_let_rescope 迁移边界", "dashed": true, "tone": "teal"},
+    {"from": "t21", "to": "t24", "t1": 6.8, "t2": 7.6, "label": "tail_expr_drop_order 告警", "dashed": true, "tone": "purple"}
+  ],
+  "callouts": [
+    {"node": "t24", "t": 7.5, "text": "Rust 1.85 (Edition 2024) 收窄两类临时作用域；match 判别式仍延活至整句结束（来源：Rust Edition Guide 2024）。", "side": "bottom", "tone": "blue"}
+  ],
+  "note": "RS-03 第 1 章：Rust 2021 与 Edition 2024 在 if let 与尾表达式中的临时值析构时机对比。"
+}

@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "Rust 析构与资源释放选型三问：先看错误与异步",
+  "subtitle": "按是否需向上返回清理错误、是否涉及 unsafe 手动释放与异步取消边界逐层决策",
+  "badge": "选型决策",
+  "width": 1140,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "清理动作是否可能失败并需返回 Result（如 flush/commit）或需 .await？"},
+    {"id": "o_explicit", "kind": "recommend", "label": "显式 close(self) / flush() / async shutdown()", "detail": "主路径消费所有权返回 Result，Drop 仅作兜底降级（避开 BufWriter 吞 ENOSPC）", "tone": "purple"},
+    {"id": "q2", "kind": "question", "label": "是否需在 Drop 中改变默认字段顺序，或编写 unsafe 容器管理未初始化槽？"},
+    {"id": "o_safe", "kind": "recommend", "label": "默认 Drop + 调整字段声明顺序（依赖者在前）", "detail": "0 B 结构体开销，零 unsafe；优先升 Edition 2024 收窄 if let 临时锁域", "tone": "green"},
+    {"id": "q3", "kind": "question", "label": "该类型是否对字节体积极致敏感（无 niche 且百万实例）或处于 union 内？"},
+    {"id": "o_md", "kind": "recommend", "label": "ManuallyDrop<T> + 局部 DropGuard（先改不变量再 drop_in_place）", "detail": "0 B 开销保 niche；含 Box 时改用 MaybeUninit 防移动 UB，配 DropBomb 压测", "tone": "blue"},
+    {"id": "o_opt", "kind": "recommend", "label": "Option<T>::take() 安全移出", "detail": "零 unsafe 且天然免疫二次析构；对 NonNull/Vec 零体积开销", "tone": "teal"},
+    {"id": "warn", "kind": "antipattern", "label": "三类高危反模式", "detail": "1) 在 Drop 内直接 unwrap()/panic!() 引发双重 panic 致 SIGABRT；2) drop_in_place 后再改 len/摘链；3) 靠 Drop 刷关键 BufWriter 吞掉 3,400 B 尾部丢数", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_explicit", "label": "是（需错误/异步）", "tone": "purple"},
+    {"from": "q1", "to": "q2", "label": "否（纯同步必然清理）", "tone": "blue"},
+    {"from": "q2", "to": "o_safe", "label": "否（标准结构体）", "tone": "green"},
+    {"from": "q2", "to": "q3", "label": "是（自定义顺序/容器）", "tone": "blue"},
+    {"from": "q3", "to": "o_md", "label": "是（极省空间/union）", "tone": "blue"},
+    {"from": "q3", "to": "o_opt", "label": "否（优先零 unsafe）", "tone": "teal"},
+    {"from": "o_md", "to": "warn", "label": "越界警示", "tone": "red"}
+  ],
+  "note": "RS-03 第 5 章：Rust 析构与资源释放选型三问决策树与三类高频反模式（来源：calc/03.py）。"
+}

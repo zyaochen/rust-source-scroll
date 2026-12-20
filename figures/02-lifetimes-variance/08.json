@@ -1,0 +1,29 @@
+{
+  "type": "spacetime",
+  "title": "闭包签名推导分叉与 HRTB 宇宙隔离检查时序",
+  "subtitle": "有 expected_sig 时将高阶 for<'a> 注入闭包并经 Skolem 占位符检验；无预期签名则退化为单一 '?0",
+  "badge": "推导时序",
+  "width": 1140,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "src", "label": "闭包 |x| x", "role": "rustc_hir_typeck", "tone": "blue", "icon": "server"},
+    {"id": "noexp", "label": "no_expectation", "role": "let f = |x: &str| x", "tone": "amber", "icon": "clock"},
+    {"id": "withexp", "label": "with_expectation", "role": "Box<dyn Fn>", "tone": "green", "icon": "crown"},
+    {"id": "leak", "label": "leak_check", "role": "U0 -> U1 隔离", "tone": "purple", "icon": "server"}
+  ],
+  "events": [
+    {"node": "noexp", "t": 3.4, "kind": "dot", "label": "分配单一存在变量 '?0（非高阶）", "pos": "above", "tone": "amber"},
+    {"node": "withexp", "t": 3.4, "kind": "commit", "label": "将 E 的 for<'a> Skolem 化为 '!1 (U1)", "pos": "above", "tone": "green"},
+    {"node": "leak", "t": 7.6, "kind": "commit", "label": "核验 '!1: 'static 或 '!1: '!2 泄漏", "pos": "above", "tone": "purple"}
+  ],
+  "messages": [
+    {"from": "src", "to": "noexp", "t1": 0.9, "t2": 2.2, "label": "expected_sig = None", "mono": true, "tone": "amber"},
+    {"from": "src", "to": "withexp", "t1": 0.9, "t2": 2.2, "label": "expected_sig = Some(E)", "mono": true, "tone": "green"},
+    {"from": "noexp", "to": "leak", "t1": 4.8, "t2": 6.6, "label": "跨生命周期二次调用 => 冲突报错", "tone": "red", "dashed": true},
+    {"from": "withexp", "to": "leak", "t1": 4.8, "t2": 6.6, "label": "E' = S' ('!1 == '?0)，无泄漏 => 通过", "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "leak", "t": 8.4, "text": "leak_check.rs：允许 'static: '!1，但拒绝 '!1: 'static（U0 不可见 U1）或 '!1: '!2（不同占位符混同）。", "side": "bottom", "tone": "purple"}
+  ],
+  "note": "来源：compiler/rustc_hir_typeck/src/closure.rs 与 compiler/rustc_infer/src/infer/region_constraints/leak_check.rs @ Rust 1.91.1"
+}

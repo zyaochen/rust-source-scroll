@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "Rust 借用检查四代演进：从词法作用域迁至 NLL",
+  "subtitle": "十年间从 AST 词法块走向 MIR 控制流数据流，再向位置敏感的 Polonius 推进",
+  "badge": "演进链",
+  "cols": 4,
+  "width": 1240,
+  "steps": [
+    {
+      "era": "Rust 1.0 (2015)",
+      "title": "AST 词法借用检查",
+      "problem": "仅按源码花括号计算生命期",
+      "breakthrough": "零 GC 保障内存安全与别名互斥",
+      "new_pain": "早死引用与嵌套方法调用被误拒",
+      "tone": "slate"
+    },
+    {
+      "era": "Rust 1.31–1.36",
+      "title": "NLL 与迁移模式上线",
+      "problem": "循环借用被迫手写花括号拆域",
+      "breakthrough": "MIR CFG 活跃度 + RFC 2025 两阶段",
+      "new_pain": "双检并行保留旧 AST 兼容警告",
+      "tone": "amber"
+    },
+    {
+      "era": "Rust 1.40–1.63",
+      "title": "删 AST 并全局纯 NLL",
+      "problem": "旧检查器留存健全性漏洞与维护税",
+      "breakthrough": "PR #64790 删 AST，1.63 去迁移模式",
+      "new_pain": "位置不敏感约束仍拒 Problem Case #3",
+      "tone": "blue"
+    },
+    {
+      "era": "Nightly (1.91.1)",
+      "title": "Polonius 位置敏感求解",
+      "problem": "分支返回引用如 get_default 仍受限",
+      "breakthrough": "按路径精确跟踪 loan 集合与局部约束",
+      "new_pain": "编译期开销与 impl Trait 边界打磨中",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "编译器优化红利（LLVM noalias）",
+      "detail": "Rust 1.54 起对 LLVM 12+ 默认开启 -Zmutable-noalias=yes，把 &mut 独占译为寄存器提升",
+      "tone": "teal"
+    },
+    {
+      "title": "安全拆分 API 演进",
+      "detail": "从 split_at_mut（1.83 const）到 Rust 1.86 稳定 get_disjoint_mut，压缩手写 unsafe 面积",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "边界提示",
+      "text": "本篇聚焦 Rust 1.91.1 的 Move、借用冲突、NLL 与两阶段实现；variance 归 RS-02，Polonius 引擎归 RS-20。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：RFC 2094 / RFC 2025 / Rust 1.31–1.86 Release Notes / rustc_borrowck @1.91.1"
+}

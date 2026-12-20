@@ -1,0 +1,38 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "结构体字段可静态拆分，切片下标需运行时互斥与 noalias",
+  "subtitle": "places_conflict 锁步 zip 投影决定哪些借用编译期放行、哪些落到标准库安全边界",
+  "badge": "借用边界",
+  "width": 1140,
+  "body_height": 480,
+  "nodes": [
+    {"id": "s_a", "label": "x.a", "tag": "Field 0", "angle": -130, "tone": "green", "icon": "server"},
+    {"id": "s_b", "label": "x.b", "tag": "Field 1", "angle": -50, "tone": "green", "icon": "server"},
+    {"id": "arr", "label": "x[i] vs x[j]", "tag": "Bias: Overlap", "angle": 20, "tone": "red", "icon": "crash"},
+    {"id": "split", "label": "get_disjoint_mut", "tag": "Rust 1.86", "angle": 95, "tone": "blue", "icon": "crown"},
+    {"id": "llvm", "label": "LLVM noalias", "tag": "1.54+ 默认开", "angle": 160, "tone": "purple", "icon": "clock"}
+  ],
+  "groups": [
+    {"label": "编译期可证 Disjoint", "members": ["s_a", "s_b"], "tone": "green"},
+    {"label": "运行时证明 + ABI 优化", "members": ["split", "llvm"], "tone": "blue"}
+  ],
+  "edges": [
+    {"from": "s_a", "to": "s_b", "label": "不同字段不冲突", "tone": "green", "curve": -16},
+    {"from": "arr", "to": "split", "label": "E0499 改走安全拆分", "tone": "blue", "curve": 18},
+    {"from": "split", "to": "llvm", "label": "&mut (Unpin) 发射 NoAlias", "tone": "purple", "curve": 14}
+  ],
+  "side_notes": [
+    {
+      "title": "拆分检查次数 (1.86+)",
+      "text": "get_disjoint_mut 对 N 个下标执行 N 次越界 + N(N-1)/2 次重叠检查：N=2 需 3 次、N=4 需 10 次、N=8 需 36 次、N=16 需 136 次。",
+      "tone": "blue"
+    },
+    {
+      "title": "unsafe 红线",
+      "text": "若跳过重叠校验（如 cgmath a==b 或 nano_arena 变索引），将生成两份 &mut 击穿 LLVM noalias 契约。",
+      "tone": "red"
+    }
+  ],
+  "note": "来源：places_conflict.rs / library/core/src/slice/mod.rs / rustc_ty_utils/src/abi.rs @1.91.1 / calc/01.py"
+}

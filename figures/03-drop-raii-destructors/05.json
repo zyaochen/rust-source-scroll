@@ -1,0 +1,72 @@
+{
+  "type": "log_tape",
+  "title": "内联 Drop Flag、栈上标记与 ManuallyDrop 字节剖面",
+  "subtitle": "Rust 1.13 移除隐藏 1 B 内联字段使 PtrHandle 从 16 B 缩至 8 B；ManuallyDrop 零开销保 niche",
+  "badge": "内存剖面",
+  "width": 1160,
+  "panels": [
+    {
+      "label": "(a) Rust 1.0 内联 Drop Flag vs Rust 1.13–1.91 栈上按需标记（百万对象省 50.0% 内存）",
+      "replicas": [
+        {
+          "label": "Rust 1.0 布局",
+          "role": "含内联 flag",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 16, "cmd": "Ptr 8B+1+7pad", "state": "conflict"},
+            {"idx": 2, "term": 8, "cmd": "Fd 4B+1+3pad", "state": "conflict"},
+            {"idx": 3, "term": 1, "cmd": "ZstGuard 1B", "state": "conflict"},
+            {"idx": 4, "term": 32, "cmd": "Vec 24B+8pad", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "Rust 1.91 布局",
+          "role": "标记移入栈帧",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 8, "cmd": "PtrHandle 8B", "state": "committed"},
+            {"idx": 2, "term": 4, "cmd": "FdHandle 4B", "state": "committed"},
+            {"idx": 3, "term": 0, "cmd": "ZstGuard 0B", "state": "committed"},
+            {"idx": 4, "term": 24, "cmd": "Vec<u8> 24B", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "100 万个 PtrHandle(usize) 从 15.26 MiB 压至 7.63 MiB；Conditional 分支仅在栈帧增 1 B bool（来源：calc/03.py）"
+    },
+    {
+      "label": "(b) 自定义析构控制封装：Option<T> 判别字膨胀 vs ManuallyDrop<T> 透明保 niche",
+      "replicas": [
+        {
+          "label": "Option<T>",
+          "role": "无 niche 翻倍",
+          "icon": "clock",
+          "tone": "amber",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 16, "cmd": "Opt<Ptr> 16B", "state": "conflict"},
+            {"idx": 2, "term": 8, "cmd": "Opt<NonNull> 8B", "state": "committed"},
+            {"idx": 3, "term": 24, "cmd": "Opt<Vec> 24B", "state": "committed"}
+          ]
+        },
+        {
+          "label": "ManuallyDrop",
+          "role": "repr(transparent)",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 8, "cmd": "MD<Ptr> 8B", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "Opt<MD<NN>> 8B", "state": "committed"},
+            {"idx": 3, "term": 24, "cmd": "MD<Vec> 24B", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "ManuallyDrop<T> 零成本屏蔽默认析构并完整保留 niche，但不屏蔽 Box 的 dereferenceable/noalias 假设（RFC 3336）"
+    }
+  ],
+  "note": "RS-03 第 2/3 章：Rust 1.0 内联 Drop Flag、1.13+ 栈标记与 Option/ManuallyDrop 字节布局对比。"
+}
