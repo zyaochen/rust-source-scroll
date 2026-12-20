@@ -58,10 +58,10 @@ pub(crate) fn collect_crate_mono_items<'tcx>(
 
 源码揭示了四处极易被忽略的收集行为：
 
-1. **四类引用边均触发实例化**：除 `CALL` 终结符外，取函数指针（`let f = print_val::<i32>;`）、`DropGlue` 递归析构与 `Unsizing` 强转（`&val as &dyn Trait`）都会引入依赖边。其中 `Unsizing` 强转最隐蔽——为了填满虚表，收集器会为具体类型实例化 trait 下的全部 `dyn` 兼容方法，即使程序从未调用其中某些方法 [[16]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_monomorphize/src/collector.rs)。
+1. **四类引用边均触发实例化**：除 `CALL` 终结符外，取函数指针（`let f = print_val::<i32>;`）、`DropGlue` 递归析构与 `Unsizing` 强转（`&val as &dyn Trait`）都会引入依赖边。其中 `Unsizing` 强转最隐蔽——为了填满虚表，收集器会为具体类型实例化 trait 下的全部 `dyn` 兼容方法，即使程序从未调用其中某些方法。
 2. **惰性（Lazy）与急切（Eager）双策略**：非增量发布构建走 Lazy，仅实例化可达项压小体积；增量编译或 `-Clink-dead-code` 走 Eager，提前拉入全部非泛型函数、`DropGlue` 与默认 trait 方法以稳定增量缓存边界。
 3. **「提及项」（Mentioned Items）保常量求值一致**：优化前先在 `mentioned_items` 记录语法出现过的项；收集器对被死代码消除裁掉的提及项照样执行常量求值检查但不出码，防「debug 报错、release 编过」。
-4. **单态化在调用方 crate 落地**：库 crate X 的 `.rlib` 仅存泛型 MIR 元数据；下游 crate Y 调用 `foo::<MyType>()` 时才在 Y 本地出码 [[3]](https://rustc-dev-guide.rust-lang.org/backend/monomorph.html)[[8]](https://matklad.github.io/2021/09/04/fast-rust-builds.html)。兄弟 crate Y 与 Z 各自调用 `foo::<String>()` 时会独立重复编译。另注：`collector.rs` 当前对编译期已求值完毕的 `const fn` 仍会生成一个单态项。
+4. **单态化在调用方 crate 落地**：库 crate X 的 `.rlib` 仅存泛型 MIR 元数据；下游 crate Y 调用 `foo::<MyType>()` 时才在 Y 本地出码 [[8]](https://matklad.github.io/2021/09/04/fast-rust-builds.html)。兄弟 crate Y 与 Z 各自调用 `foo::<String>()` 时会独立重复编译。另注：`collector.rs` 当前对编译期已求值完毕的 `const fn` 仍会生成一个单态项。
 
 ### 1.2 代码生成单元（CGU）分区、`LocalCopy` 复制与 `share_generics` 开关
 
@@ -222,9 +222,9 @@ if callee_body.basic_blocks.len() <= 3 { threshold += threshold / 4; } // 30->37
 
 四档标注的精确机制对照如下：
 
-1. **无标注（`InlineAttr::None`）**：同 crate 内按 MIR 阈值 50（≤ 3 块加至 62）与 LLVM 自由决策；跨 crate 时非泛型走 `GloballyShared` 不内联（除非 LTO），泛型自带 MIR 天然可跨 crate 内联 [[7]](https://matklad.github.io/2021/07/09/inline-in-rust.html)。
-2. **`#[inline]`（`InlineAttr::Hint`）**：核心职责是「跨 crate 可内联开关」，将非泛型 MIR 写入 `.rlib`、阈值放宽至 100（≤ 3 块 125）并在优化构建走 `LocalCopy`。适合库的公开小非泛型函数；写在私有或大型泛型函数上通常冗余且拖慢编译 [[5]](https://nnethercote.github.io/perf-book/inlining.html)[[7]](https://matklad.github.io/2021/07/09/inline-in-rust.html)。
-3. **`#[inline(always)]`（`InlineAttr::Always`）**：`inline.rs` 第 454 行对它仍守 MIR 阈值（防拖垮编译器），但 LLVM 侧附带 `alwaysinline` 强力展开；且 `mono.rs` 第 206 行连 `-O0` 调试构建都强制走 `LocalCopy` [[20]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_middle/src/mir/mono.rs)[[21]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_mir_transform/src/inline.rs)。在百行函数上使用曾令单个反序列化函数扩至 3.7×（135,861 B） [[25]](https://nickb.dev/blog/the-dark-side-of-inlining-and-monomorphization/)。
+1. **无标注（`InlineAttr::None`）**：同 crate 内按 MIR 阈值 50（≤ 3 块加至 62）与 LLVM 自由决策；跨 crate 时非泛型走 `GloballyShared` 不内联（除非 LTO），泛型自带 MIR 天然可跨 crate 内联。
+2. **`#[inline]`（`InlineAttr::Hint`）**：核心职责是「跨 crate 可内联开关」，将非泛型 MIR 写入 `.rlib`、阈值放宽至 100（≤ 3 块 125）并在优化构建走 `LocalCopy`。适合库的公开小非泛型函数；写在私有或大型泛型函数上通常冗余且拖慢编译 [[5]](https://nnethercote.github.io/perf-book/inlining.html)。
+3. **`#[inline(always)]`（`InlineAttr::Always`）**：`inline.rs` 第 454 行对它仍守 MIR 阈值（防拖垮编译器），但 LLVM 侧附带 `alwaysinline` 强力展开；且 `mono.rs` 第 206 行连 `-O0` 调试构建都强制走 `LocalCopy`。在百行函数上使用曾令单个反序列化函数扩至 3.7×（135,861 B） [[25]](https://nickb.dev/blog/the-dark-side-of-inlining-and-monomorphization/)。
 4. **`#[inline(never)]`（`InlineAttr::Never`）**：禁止内联外，`mono.rs` 第 218 行专门将标此属性的泛型函数豁免 `LocalCopy` 切回 `GloballyShared`，把 16 份 CGU 副本压回 1 份，最适合 panic 路径与冷分支。
 
 ![四种内联标注在单态化与跨 crate 中的行为差异](assets/08-generics-monomorphization/fig-06.svg)
@@ -320,8 +320,8 @@ Rust 1.86 同步收紧了裸胖指针不变量：因为 `*const dyn Sub -> *cons
 ### 5.3 【公开事故】`mopa` / `traitobject` 胖指针布局假设漏洞与 Cloudflare Pingora `#509` AFIT 阻断（2020–2025）
 
 - **时间与症状**：`traitobject`（`RUSTSEC-2020-0027` / `CVE-2020-35881`，2020-10，CVSS 9.8）与 `mopa`（`RUSTSEC-2021-0095` / `CVE-2021-45695`，2021-08）因假设胖指针布局均无发布补丁 [[27]](https://rustsec.org/advisories/RUSTSEC-2021-0095.html)[[28]](https://rustsec.org/advisories/RUSTSEC-2020-0027.html)；另一起为 2025 年 1 月 10 日 Cloudflare 代理框架 Pingora 的 `cloudflare/pingora#509`，提议以 Rust 1.75 原生 AFIT 取代 `#[async_trait]` 却因 `dyn` 兼容性搁置 [[29]](https://github.com/cloudflare/pingora/issues/509)。
-- **根因**：`mopa` 重定义废弃的 `#[repr(C)] TraitObject { data, vtable }` 并 `transmute` `&dyn Trait`，`traitobject::data` 同样假设首字为数据指针；一旦 `rustc` 调换两字顺序，即泄露 `vtable` 击穿 ASLR 或引发内存破坏 [[27]](https://rustsec.org/advisories/RUSTSEC-2021-0095.html)[[28]](https://rustsec.org/advisories/RUSTSEC-2020-0027.html)。Pingora `#509` 则因运行时需 `Box<dyn HttpModule>` 异构模块容器，而原生 AFIT 降糖为匿名 GAT 不兼容 `dyn` [[29]](https://github.com/cloudflare/pingora/issues/509)。
-- **处置**：向下转型自 Rust 1.86 起以 `Any` trait upcasting 零 `unsafe` 彻底取代 `mopa`/`traitobject` [[11]](https://blog.rust-lang.org/2025/04/03/Rust-1.86.0/)；Pingora 维护者明确记录在标准库补齐动态异步特征前继续保留 `async-trait` [[29]](https://github.com/cloudflare/pingora/issues/509)。
+- **根因**：`mopa` 重定义废弃的 `#[repr(C)] TraitObject { data, vtable }` 并 `transmute` `&dyn Trait`，`traitobject::data` 同样假设首字为数据指针；一旦 `rustc` 调换两字顺序，即泄露 `vtable` 击穿 ASLR 或引发内存破坏。Pingora `#509` 则因运行时需 `Box<dyn HttpModule>` 异构模块容器，而原生 AFIT 降糖为匿名 GAT 不兼容 `dyn`。
+- **处置**：向下转型自 Rust 1.86 起以 `Any` trait upcasting 零 `unsafe` 彻底取代 `mopa`/`traitobject`；Pingora 维护者明确记录在标准库补齐动态异步特征前继续保留 `async-trait`。
 - **遗留与教训**：清退所有依赖胖指针排布的旧 crate；迁移原生 AFIT 前先核查是否存在 `dyn` 容器。
 
 ### 5.4 【示意】100 类处理器 × 12 组泛型包装与 1 亿次热路径分派选型推演
@@ -342,16 +342,16 @@ Rust 1.86 同步收紧了裸胖指针不变量：因为 `*const dyn Sub -> *cons
 
 - [ ] **排查前 20 大单态化 LLVM IR 制造者**：编译变慢或新增泛型模块后运行 `cargo llvm-lines`，若单个泛型函数族占总 LLVM IR 行数 > 5.0% 或实例化副本数 > 50，拆出非泛型内核（`RawVecInner` 模式）或在冷边界改用 `&dyn`。命令：`cargo llvm-lines --release | head -n 30`。机制：第 1.3 节 [[6]](https://nnethercote.github.io/perf-book/compile-times.html)[[30]](https://github.com/dtolnay/cargo-llvm-lines)。
 - [ ] **定位发布产物与 Wasm 二进制膨胀元凶**：发布二进制或 Wasm 体积环比增长 > 10.0% 时按符号体积排序，若同一泛型函数反复出现 ≥ 4 次或单符号 > 64 KiB，核查外层泛型笛卡尔积与内联展开。命令：`cargo bloat --release -n 30`（Wasm 用 `twiggy top -n 30 pkg/app_bg.wasm`）。事故：`pdx.tools` [[25]](https://nickb.dev/blog/the-dark-side-of-inlining-and-monomorphization/)。
-- [ ] **审计全仓 `#[inline(always)]` 标注**：评审全部 `#[inline(always)]`，凡函数体超过 30 行、含循环或位于泛型 `impl` 内（非 SIMD `#[target_feature]` 热核），移除 `always` 并复测体积与基准（违规百行函数阈值 = 0）。命令：`rg -n "inline\(always\)" src/` 配合 `cargo asm --release <symbol>`。事故：`pdx.tools` [[25]](https://nickb.dev/blog/the-dark-side-of-inlining-and-monomorphization/)。
-- [ ] **核查大型工作区跨 crate 泛型穿透与编译关键路径**：全量构建 > 5 min 或增量重建 > 30 s 时生成甘特图，定位串行瓶颈 crate 的高扇出泛型接口，在 crate 边界改 `dyn Trait` 或具体类型。命令：`cargo build --release --timings`。事故：TiKV [[23]](https://tikv.org/blog/rust-compilation-calamity/)[[24]](https://tikv.org/blog/generics-compile-time-rust/)。
+- [ ] **审计全仓 `#[inline(always)]` 标注**：评审全部 `#[inline(always)]`，凡函数体超过 30 行、含循环或位于泛型 `impl` 内（非 SIMD `#[target_feature]` 热核），移除 `always` 并复测体积与基准（违规百行函数阈值 = 0）。命令：`rg -n "inline\(always\)" src/` 配合 `cargo asm --release <symbol>`。事故：第 5.2 节 `pdx.tools`。
+- [ ] **核查大型工作区跨 crate 泛型穿透与编译关键路径**：全量构建 > 5 min 或增量重建 > 30 s 时生成甘特图，定位串行瓶颈 crate 的高扇出泛型接口，在 crate 边界改 `dyn Trait` 或具体类型。命令：`cargo build --release --timings`。事故：第 5.1 节 TiKV [[23]](https://tikv.org/blog/rust-compilation-calamity/)。
 - [ ] **拦截胖指针布局假设依赖与 `transmute`**：发版前审计依赖树与源码，检出 `mopa`/`traitobject` 漏洞或 `TraitObject` `transmute`（阈值 = 0），统一改用 Rust 1.86+ `Any` trait upcasting。命令：`cargo audit --deny warnings && rg -n "TraitObject|transmute.*dyn " src/`。事故：`RUSTSEC-2021-0095` [[27]](https://rustsec.org/advisories/RUSTSEC-2021-0095.html)、`RUSTSEC-2020-0027` [[28]](https://rustsec.org/advisories/RUSTSEC-2020-0027.html)。
-- [ ] **检查 `&dyn Trait` 指针判等陷阱**：审计胖指针调用 `ptr::eq` 或 `DynMetadata` 判等（阈值 = 0），仅比数据地址统一改 `std::ptr::addr_eq`，避开跨 CGU 虚表副本地址差异。命令：`rg -n "ptr::eq\(" src/`。机制：第 2.1 节 [[18]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_middle/src/ty/vtable.rs)。
+- [ ] **检查 `&dyn Trait` 指针判等陷阱**：审计胖指针调用 `ptr::eq` 或 `DynMetadata` 判等（阈值 = 0），仅比数据地址统一改 `std::ptr::addr_eq`，避开跨 CGU 虚表副本地址差异。命令：`rg -n "ptr::eq\(" src/`。机制：第 2.1 节。
 - [ ] **观测线上 L1i 缓存未命中与间接分支惩罚**：CPU 偏高且热点分散时采硬件计数，`L1-icache-load-misses` 异常抬升则收缩单态化与强内联；`branch-misses` > 3.0% 且聚于 `dyn` 热循环则改封闭 `enum` 或静态泛型。命令：`perf stat -e instructions,L1-icache-load-misses,branch-instructions,branch-misses -p <PID> -- sleep 15`。机制：第 3.2/3.3 节。
-- [ ] **评估公开 trait 的 `async fn` 与 `dyn` 兼容性**：从 `#[async_trait]` 迁原生 AFIT 前先检索全仓是否存在 `dyn <Trait>` 容器；有则保留 `async-trait`，仅静态且需跨线程则接入 `trait-variant` 补 `Send`。命令：`rg -n "dyn\s+\w+" src/` 与 `cargo clippy -- -D async_fn_in_trait`。事故：Pingora `#509` [[29]](https://github.com/cloudflare/pingora/issues/509)。
-- [ ] **给冷路径与 panic 辅助函数显式加 `#[inline(never)]`**：热循环中的错误格式化、溢出 panic 标 `#[inline(never)]` 与 `#[cold]`，使其在泛型场景切回 `GloballyShared` 并迁出热指令流。命令：`rg -n "panic!|format!" src/` 配合 `cargo asm --release`。机制：第 3.1 节 [[20]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_middle/src/mir/mono.rs)[[22]](https://github.com/rust-lang/rust/blob/1.91.1/library/alloc/src/raw_vec/mod.rs)。
-- [ ] **合理配置发布档 `codegen-units` 与 ThinLTO**：默认 16 CGU 下若跨 crate 小函数未内联拖慢吞吐，优先在 `[profile.release]` 启 `lto = "thin"`（兼顾跨 CGU 去重与编译速度），跑 `cargo bench` 与 `python3 calc/08.py` 对照基线。机制：第 1.2 节 [[17]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_monomorphize/src/partitioning.rs)。
-- [ ] **用 Miri 验证所有裸胖指针 `unsafe` 代码**：凡构造 `*const dyn Trait`、`ptr::from_raw_parts` 或涉及 Rust 1.86 上转的底层库，CI 必跑 Miri，非法虚表告警阈值 = 0。命令：`cargo +nightly miri test`。机制：第 4.2 节 [[11]](https://blog.rust-lang.org/2025/04/03/Rust-1.86.0/)。
-- [ ] **建立 CI 二进制体积与 `llvm-lines` 回归卡点**：PR 流水线记录发布产物体积与 `cargo llvm-lines` 总行数，单 PR 产物增幅 > 5.0% 或 IR 行数增幅 > 10.0% 自动预警并附 `cargo bloat` 差异。命令：`stat -c%s target/release/<bin>` 与 `cargo llvm-lines --release | head -n 5`。事故：`pdx.tools` [[25]](https://nickb.dev/blog/the-dark-side-of-inlining-and-monomorphization/)。
+- [ ] **评估公开 trait 的 `async fn` 与 `dyn` 兼容性**：从 `#[async_trait]` 迁原生 AFIT 前先检索全仓是否存在 `dyn <Trait>` 容器；有则保留 `async-trait`，仅静态且需跨线程则接入 `trait-variant` 补 `Send`。命令：`rg -n "dyn\s+\w+" src/` 与 `cargo clippy -- -D async_fn_in_trait`。事故：第 5.3 节 Pingora `#509`。
+- [ ] **给冷路径与 panic 辅助函数显式加 `#[inline(never)]`**：热循环中的错误格式化、溢出 panic 标 `#[inline(never)]` 与 `#[cold]`，使其在泛型场景切回 `GloballyShared` 并迁出热指令流。命令：`rg -n "panic!|format!" src/` 配合 `cargo asm --release`。机制：第 3.1 节。
+- [ ] **合理配置发布档 `codegen-units` 与 ThinLTO**：默认 16 CGU 下若跨 crate 小函数未内联拖慢吞吐，优先在 `[profile.release]` 启 `lto = "thin"`（兼顾跨 CGU 去重与编译速度），跑 `cargo bench` 与 `python3 calc/08.py` 对照基线。机制：第 1.2 节。
+- [ ] **用 Miri 验证所有裸胖指针 `unsafe` 代码**：凡构造 `*const dyn Trait`、`ptr::from_raw_parts` 或涉及 Rust 1.86 上转的底层库，CI 必跑 Miri，非法虚表告警阈值 = 0。命令：`cargo +nightly miri test`。机制：第 4.2 节。
+- [ ] **建立 CI 二进制体积与 `llvm-lines` 回归卡点**：PR 流水线记录发布产物体积与 `cargo llvm-lines` 总行数，单 PR 产物增幅 > 5.0% 或 IR 行数增幅 > 10.0% 自动预警并附 `cargo bloat` 差异。命令：`stat -c%s target/release/<bin>` 与 `cargo llvm-lines --release | head -n 5`。事故：第 5.2 节 `pdx.tools`。
 
 ---
 
