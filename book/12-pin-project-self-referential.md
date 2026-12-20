@@ -39,7 +39,7 @@ Rust 默认一切值均可平凡按位移动（trivially movable）：赋值、�
 
 ### 1.1 机械移动、地址敏感值与 `Pin<Ptr>` 透明外壳
 
-`library/core/src/pin.rs`（Rust 1.91.1）把机械移动定义为按字节将对象迁至新地址 [[1]](https://doc.rust-lang.org/std/pin/index.html)[[2]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/pin.rs)。外部引用 `&x` 受借用检查器保护，借用存活期间禁止移动 `x`；但结构体内部字段 `slice` 指向同一结构体字段 `data` 时，借用检查器看不见这段自引用。一旦调用方执行 `let b = a;` 或 `mem::swap(&mut a, &mut b)`，`slice` 仍握着旧地址，瞬间沦为悬垂指针。
+`library/core/src/pin.rs`（Rust 1.91.1）把机械移动定义为按字节将对象迁至新地址 [[1]](https://doc.rust-lang.org/std/pin/index.html)。外部引用 `&x` 受借用检查器保护，借用存活期间禁止移动 `x`；但结构体内部字段 `slice` 指向同一结构体字段 `data` 时，借用检查器看不见这段自引用。一旦调用方执行 `let b = a;` 或 `mem::swap(&mut a, &mut b)`，`slice` 仍握着旧地址，瞬间沦为悬垂指针。
 
 ![自引用结构漏标 PhantomPinned 交换即悬垂](assets/12-pin-project-self-referential/fig-02.svg)
 
@@ -83,25 +83,25 @@ impl !UnsafeUnpin for PhantomPinned {}
 
 复合类型全部字段满足 `Unpin` 时自动实现 `Unpin`；在 stable Rust 中塞入 `PhantomPinned`（或含 `!Unpin` 的匿名 `Future`）即可退出 `Unpin`。`&T`、`&mut T`、`*const T`、`*mut T`（Rust 1.38 `pin_raw`）与 `Box<T>` 自身无论 `T` 是否 `Unpin` 均恒为 `Unpin`，因为移动指针不移动所指内存。
 
-除禁止移动外，`Pin` 还附带严格的 `Drop` 保证（Drop guarantee） [[1]](https://doc.rust-lang.org/std/pin/index.html)：从构造 `Pin<Ptr>` 起，直到目标对象的 `Drop::drop` 执行完毕（正常返回或 panic），其底层内存不可被释放、覆盖或复用。对于挂入侵入式双向链表的栈节点，析构器是通知邻居摘链的唯一时机。`library/core/src/pin.rs` 第 566–578 行给出典型违约反例：把 `T` 放入 `Pin<Box<ManuallyDrop<T>>>` 后，若经 `Pin::map_unchecked_mut(pin.as_mut(), |x| &mut **x)` 造出 `Pin<&mut T>` 便直接不健全——`Box` 释放时 `ManuallyDrop` 吞掉 `T::drop` 并回收内存，遗留悬垂节点指针 [[2]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/pin.rs)。相反，对 `Pin<Box<T>>` 执行 `mem::forget` 却合规，因为被永久泄漏的堆块永不复用。
+除禁止移动外，`Pin` 还附带严格的 `Drop` 保证（Drop guarantee） [[1]](https://doc.rust-lang.org/std/pin/index.html)：从构造 `Pin<Ptr>` 起，直到目标对象的 `Drop::drop` 执行完毕（正常返回或 panic），其底层内存不可被释放、覆盖或复用。对于挂入侵入式双向链表的栈节点，析构器是通知邻居摘链的唯一时机。`library/core/src/pin.rs` 第 566–578 行给出典型违约反例：把 `T` 放入 `Pin<Box<ManuallyDrop<T>>>` 后，若经 `Pin::map_unchecked_mut(pin.as_mut(), |x| &mut **x)` 造出 `Pin<&mut T>` 便直接不健全——`Box` 释放时 `ManuallyDrop` 吞掉 `T::drop` 并回收内存，遗留悬垂节点指针。相反，对 `Pin<Box<T>>` 执行 `mem::forget` 却合规，因为被永久泄漏的堆块永不复用。
 
 ![局部 pin! 与 Box::pin 守住 Drop 保证边界](assets/12-pin-project-self-referential/fig-03.svg)
 
 安全构造 `!Unpin` 值的 `Pin` 有三条标准途径：
 - **堆固定 `Box::pin(val)` / `Box::into_pin(boxed)`**（`Rc::pin`、`Arc::pin` 同理）：堆块地址稳定，8 B 句柄可跨函数返回。
 - **静态固定 `Pin::static_ref` / `Pin::static_mut`**（Rust 1.61 稳定）：`'static` 借用永不结束。
-- **局部固定 `core::pin::pin!(expr)`**（Rust 1.68 稳定） [[13]](https://blog.rust-lang.org/2023/03/09/Rust-1.68.0/)：`library/core/src/pin.rs` 第 1955–1961 行用编译器内部 `super let mut pinned = $value;` 将值绑在外层语句作用域的匿名局部槽，再调 `Pin::new_unchecked(&mut pinned)` [[2]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/pin.rs)。外部无法点名移走 `pinned`，借用检查器也禁止将其返回出块，在零堆分配下守住 `Drop` 保证（在 `async fn` 内该局部槽位于外层状态机中，故称局部固定）。
+- **局部固定 `core::pin::pin!(expr)`**（Rust 1.68 稳定） [[13]](https://blog.rust-lang.org/2023/03/09/Rust-1.68.0/)：`library/core/src/pin.rs` 第 1955–1961 行用编译器内部 `super let mut pinned = $value;` 将值绑在外层语句作用域的匿名局部槽，再调 `Pin::new_unchecked(&mut pinned)`。外部无法点名移走 `pinned`，借用检查器也禁止将其返回出块，在零堆分配下守住 `Drop` 保证（在 `async fn` 内该局部槽位于外层状态机中，故称局部固定）。
 
 ### 1.3 为何仅有 `Pin` 仍不够：投影歧义与结构化固定四条公理
 
-编写持有子 `Future` 与普通计数器的组合器 `struct CountingFuture<F> { inner: F, polls: usize }` 时，进入 `poll(self: Pin<&mut Self>, cx)` 后却拿不到 `&mut self.polls` 或 `Pin<&mut self.inner>`。语言层面未内置字段级固定投影 [[23]](https://without.boats/blog/pinned-places/)，根源在于字段语义存在二义性，编译器无法替作者决策 [[1]](https://doc.rust-lang.org/std/pin/index.html)：非结构化字段允许把 `Pin<&mut Self>` 投影成普通 `&mut Field` 并随意交换；结构化字段则随父体同步固定，投影成 `Pin<&mut Field>`。
+编写持有子 `Future` 与普通计数器的组合器 `struct CountingFuture<F> { inner: F, polls: usize }` 时，进入 `poll(self: Pin<&mut Self>, cx)` 后却拿不到 `&mut self.polls` 或 `Pin<&mut self.inner>`。语言层面未内置字段级固定投影 [[23]](https://without.boats/blog/pinned-places/)，根源在于字段语义存在二义性，编译器无法替作者决策：非结构化字段允许把 `Pin<&mut Self>` 投影成普通 `&mut Field` 并随意交换；结构化字段则随父体同步固定，投影成 `Pin<&mut Field>`。
 
 一旦为某字段选定结构化固定，`library/core/src/pin.rs` 要求同时满足四条公理 [[2]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/pin.rs)：
 
 1. **结构化 `Unpin`**：父类型仅当全部结构化字段均 `Unpin` 时才可实现 `Unpin`；若误写无条件 `impl<F> Unpin`，外部即可在 `inner` 轮询建立自引用后通过 `Pin::get_mut` + `mem::swap` 搬走 `inner`。
-2. **固定态析构（Pinned Destruction）**：`Drop::drop(&mut self)` 接收裸 `&mut self`，但结构化字段可能已处于固定态，析构实现不可移出任何结构化字段，惯用法是在 `drop` 内立刻包成 `unsafe { Pin::new_unchecked(self) }` 转交内部函数。连带约束是禁止贴 `#[repr(packed)]`——编译器析构未对齐字段会先按位拷至对齐临时槽再 `drop`，直接破坏地址稳定 [[2]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/pin.rs)[[7]](https://doc.rust-lang.org/nomicon/other-reprs.html)。
+2. **固定态析构（Pinned Destruction）**：`Drop::drop(&mut self)` 接收裸 `&mut self`，但结构化字段可能已处于固定态，析构实现不可移出任何结构化字段，惯用法是在 `drop` 内立刻包成 `unsafe { Pin::new_unchecked(self) }` 转交内部函数。连带约束是禁止贴 `#[repr(packed)]`——编译器析构未对齐字段会先按位拷至对齐临时槽再 `drop`，直接破坏地址稳定 [[7]](https://doc.rust-lang.org/nomicon/other-reprs.html)。
 3. **结构化析构通知**：父容器释放或复写内存前，所有结构化字段的析构器均须先执行。例如 `VecDeque<T>` 在元素 `drop` panic 时可能跳过剩余元素析构，因此不可对外暴露元素的结构化 `Pin` 投影。
-4. **杜绝旁路移动操作**：不可提供把结构化字段移出固定父体的方法（如对结构化 `Option<F>` 暴露 `take`），也不可让 `RefCell<T>` 同时支持 `Pin<&mut RefCell<T>> -> Pin<&mut T>` 与共享 `borrow_mut() -> &mut T`，否则两步联用就能搬走已固定对象 [[2]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/pin.rs)。
+4. **杜绝旁路移动操作**：不可提供把结构化字段移出固定父体的方法（如对结构化 `Option<F>` 暴露 `take`），也不可让 `RefCell<T>` 同时支持 `Pin<&mut RefCell<T>> -> Pin<&mut T>` 与共享 `borrow_mut() -> &mut T`，否则两步联用就能搬走已固定对象。
 
 之所以不在每层组合器内部各自 `Box::pin` 子对象，是因为 `pin.rs` 第 178–194 行指出的组合放大效应：按 `calc/12.py` 设每层新增 32 B 状态、请求速率 100,000 req/s，深度 $`D`$ 层组合器在三种策略下的开销如下：
 
@@ -156,7 +156,7 @@ impl<F: std::future::Future> std::future::Future for CountingFuture<F> {
 
 ![pin-project-lite 用四道编译期护栏锁死投影边界](assets/12-pin-project-self-referential/fig-04.svg)
 
-对照 `pin-project-lite/src/lib.rs` 展开源码，四道护栏逐条锁死结构化公理 [[15]](https://github.com/taiki-e/pin-project-lite)：
+对照 `pin-project-lite/src/lib.rs` 展开源码，四道护栏逐条锁死结构化公理：
 
 1. **条件 `Unpin` 私有代理与槽位霸占**：宏构造仅含 `#[pin]` 字段的私有结构体 `struct __CountingFuture<'pin, F>(PhantomData<&'pin ()>, F)`，并生成 `impl<F> Unpin for CountingFuture<F> where __CountingFuture<'_, F>: Unpin {}`（贴 `#[project(!Unpin)]` 时注入 `PhantomPinned` 恒为 `!Unpin`）。该实现既把非 `#[pin]` 字段从 `Unpin` 条件中剔除，又占满 `Unpin` 槽位，使外部任何手写 `impl Unpin` 立刻触发 trait coherence 冲突报错。
 2. **`MustNotImplDrop` 冲突技巧封堵裸 `Drop`**：宏在私有作用域展开如下三行，阻止用户绕开 `Pin` 实现普通 `Drop` 移出结构化字段：
@@ -169,7 +169,7 @@ impl<F> MustNotImplDrop for CountingFuture<F> {}
 ```
 
 未手写 `Drop` 时仅第二条实现生效；一旦用户私自 `impl Drop`，两条实现碰撞直接拒编。自定义析构统一走 `pin_project!` 块内的 `impl PinnedDrop for CountingFuture<F> { fn drop(this: Pin<&mut Self>) { ... } }`，由宏代为生成外层 `Drop` 并禁止安全代码直接调用 `PinnedDrop::drop` 引发双析构。
-3. **`__assert_not_repr_packed` 拦截未对齐借用**：宏在私有块生成带 `#[forbid(unaligned_references, safe_packed_borrows)]` 的检查函数并对每个字段取 `&this.$field`，只要原结构体贴了 `#[repr(packed)]` 立刻拒编（Rust 1.69 起 `unaligned_references` 已为硬错误） [[7]](https://doc.rust-lang.org/nomicon/other-reprs.html)[[15]](https://github.com/taiki-e/pin-project-lite)。
+3. **`__assert_not_repr_packed` 拦截未对齐借用**：宏在私有块生成带 `#[forbid(unaligned_references, safe_packed_borrows)]` 的检查函数并对每个字段取 `&this.$field`，只要原结构体贴了 `#[repr(packed)]` 立刻拒编（Rust 1.69 起 `unaligned_references` 已为硬错误） [[7]](https://doc.rust-lang.org/nomicon/other-reprs.html)。
 4. **`project_replace` 与 `PinnedDrop` 硬互斥（`0.2.19` 补丁）**：`#[project_replace = ProjReplace]` 原位覆写 `Pin<&mut Self>`，将非 `#[pin]` 字段按值移出打包返回并就地析构原 `#[pin]` 字段；若与假定 `Self` 完整的 `PinnedDrop` 共存就会访问缺损字段。2026 年 12 月 1 日披露的 `pin-project-lite#100` 正是漏检了这对互斥项，维护者于次日发 `0.2.19`（commit `28b0bbd`）在宏匹配分支硬拒二者同框并撤回受影响旧版（详见第 5.3 节） [[17]](https://github.com/taiki-e/pin-project-lite/issues/100)。
 
 ### 2.3 `pin-project-lite`、`pin-project`、`pin-utils` 与语言级演进对照
@@ -248,7 +248,7 @@ impl<T: ?Sized> !UnsafeUnpin for UnsafePinned<T> {}
 impl !UnsafeUnpin for PhantomPinned {} // 向后兼容既有 PhantomPinned
 ```
 
-相比 RFC 3467 初稿仅放宽 `&mut`，PR `#140638` 让 `UnsafePinned<T>` 直接包裹 `UnsafeCell<T>` 以同时解决 `Pin::deref` 只读别名冲突，并显式补回 `Sync` [[4]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/pin/unsafe_pinned.rs)[[28]](https://github.com/rust-lang/rust/issues/125735)；后端 `noalias` 判定改查编译器私有 `UnsafeUnpin` 而非用户可自由实现的 `Unpin`。代价是内部 `UnsafeCell` 会阻断 niche（空位）优化并令 `UnsafePinned<T>` 对 `T` 变为不变。按 `calc/12.py` 复算 64 位布局：
+相比 RFC 3467 初稿仅放宽 `&mut`，PR `#140638` 让 `UnsafePinned<T>` 直接包裹 `UnsafeCell<T>` 以同时解决 `Pin::deref` 只读别名冲突，并显式补回 `Sync`；后端 `noalias` 判定改查编译器私有 `UnsafeUnpin` 而非用户可自由实现的 `Unpin`。代价是内部 `UnsafeCell` 会阻断 niche（空位）优化并令 `UnsafePinned<T>` 对 `T` 变为不变。按 `calc/12.py` 复算 64 位布局：
 
 | 类型对比 | 基础布局 | 包装后布局 | 体积增量 | 原因 |
 |---|---:|---:|---:|---|
@@ -266,9 +266,9 @@ impl !UnsafeUnpin for PhantomPinned {} // 向后兼容既有 PhantomPinned
 
 ### 4.1 `UnixStream` 的 `Pin` 语义：为何 `poll_read` 要 `Pin` 却可直接 `&mut` 读写
 
-`tokio::io::AsyncRead` 定义 `fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>>`。该签名面向所有 I/O 组合器（缓冲、压缩、TLS 握手状态机），它们内部常含 `!Unpin` 字段，必须依赖 `Pin<&mut Self>` 保证轮询期间地址稳定。
+`tokio::io::AsyncRead` 定义 `fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>>`。该签名面向所有 I/O 组合器（缓冲、压缩、TLS 握手状态机），它们内部常含 `!Unpin` 字段，需依赖 `Pin<&mut Self>` 保证轮询期间地址稳定。
 
-但具体到底层的 `tokio::net::UnixStream`（以及 `TcpStream`、`File`），官方文档显示其直接满足 `AsyncRead`、`AsyncWrite` 与 `Unpin` [[19]](https://docs.rs/tokio/latest/tokio/net/struct.UnixStream.html)：内部只保存封装文件描述符的 `mio` 句柄与指向堆上 reactor 注册项的 `Arc<ScheduledIo>`、`Arc<Handle>`，移动结构体绝不会移动内核套接字或堆状态。正因 `UnixStream: Unpin`，`AsyncReadExt` 的 `.read()` / `.read_exact()` 方法在 `where Self: Unpin` 约束下内部零成本调用 `Pin::new(&mut self)` 转发给 `poll_read` [[19]](https://docs.rs/tokio/latest/tokio/net/struct.UnixStream.html)。仅当外层封装了含 `!Unpin` 状态机的适配器或擦除成 `Pin<Box<dyn AsyncRead>>` 时，才需要显式固定。
+但具体到底层的 `tokio::net::UnixStream`（以及 `TcpStream`、`File`），官方文档显示其直接满足 `AsyncRead`、`AsyncWrite` 与 `Unpin` [[19]](https://docs.rs/tokio/latest/tokio/net/struct.UnixStream.html)：内部只保存封装文件描述符的 `mio` 句柄与指向堆上 reactor 注册项的 `Arc<ScheduledIo>`、`Arc<Handle>`，移动结构体绝不会移动内核套接字或堆状态。正因 `UnixStream: Unpin`，`AsyncReadExt` 的 `.read()` / `.read_exact()` 方法在 `where Self: Unpin` 约束下内部零成本调用 `Pin::new(&mut self)` 转发给 `poll_read`。仅当外层封装了含 `!Unpin` 状态机的适配器或擦除成 `Pin<Box<dyn AsyncRead>>` 时，才需要显式固定。
 
 ### 4.2 `Stream`（`AsyncIterator`）与 `Iterator` 的对偶：`poll_next` 与 RFC 2996 争议
 
@@ -285,9 +285,9 @@ pub trait AsyncIterator {
 }
 ```
 
-三种返回值一一对应挂起（`Poll::Pending`）、产出（`Poll::Ready(Some(v))`）与终结（`Poll::Ready(None)`）；源码第 99–113 行为 `Pin<P>` 实现 `AsyncIterator` 时正是借 Rust 1.84 稳定的 `Pin::as_deref_mut` 完成嵌套解引用 [[5]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/async_iter/async_iter.rs)[[14]](https://blog.rust-lang.org/2025/01/09/Rust-1.84.0/)。
+三种返回值一一对应挂起（`Poll::Pending`）、产出（`Poll::Ready(Some(v))`）与终结（`Poll::Ready(None)`）；源码第 99–113 行为 `Pin<P>` 实现 `AsyncIterator` 时正是借 Rust 1.84 稳定的 `Pin::as_deref_mut` 完成嵌套解引用 [[14]](https://blog.rust-lang.org/2025/01/09/Rust-1.84.0/)。
 
-RFC 2996 长期停留在 Nightly `#79024`，核心分歧在于 `poll_next(self: Pin<&mut Self>)` 与 `async fn next(&mut self)` 的路线之争 [[22]](https://without.boats/blog/three-problems-of-pinning/)：`poll_next` 将整条流收进单个固定状态机，支持 `dyn AsyncIterator` 动态分派、取消安全与跨 `yield` 自引用；而 `async fn next` 每次取项构造一个临时 `Future`，一旦进入 `dyn` 抽象就会被迫逐项堆分配 `Box<dyn Future>`。按 `calc/12.py` 复算 1,000 项流（基础状态 80 B、单次临时 `Future` 48 B）：`poll_next` 逐项堆分配为 0 次，盒装 `async fn next` 触发 1,000 次分配、制造 48,000 B（46.9 KiB）瞬态流量。代价则是 `StreamExt::next(&mut self)` 带有 `where Self: Unpin` 约束——位列 withoutboats 总结的「Pin 泄漏至高层三大问题」之一（另两项为循环内 `select!` 与 `Box<T: Future>` 不能直接 `.await`） [[22]](https://without.boats/blog/three-problems-of-pinning/)。
+RFC 2996 长期停留在 Nightly `#79024`，核心分歧在于 `poll_next(self: Pin<&mut Self>)` 与 `async fn next(&mut self)` 的路线之争 [[22]](https://without.boats/blog/three-problems-of-pinning/)：`poll_next` 将整条流收进单个固定状态机，支持 `dyn AsyncIterator` 动态分派、取消安全与跨 `yield` 自引用；而 `async fn next` 每次取项构造一个临时 `Future`，一旦进入 `dyn` 抽象就会被迫逐项堆分配 `Box<dyn Future>`。按 `calc/12.py` 复算 1,000 项流（基础状态 80 B、单次临时 `Future` 48 B）：`poll_next` 逐项堆分配为 0 次，盒装 `async fn next` 触发 1,000 次分配、制造 48,000 B（46.9 KiB）瞬态流量。代价则是 `StreamExt::next(&mut self)` 带有 `where Self: Unpin` 约束——位列 withoutboats 总结的「Pin 泄漏至高层三大问题」之一（另两项为循环内 `select!` 与 `Box<T: Future>` 不能直接 `.await`）。
 
 ### 4.3 `async-stream`（`stream!` / `try_stream!`）的稳定版实现机制
 
@@ -295,7 +295,7 @@ RFC 2996 长期停留在 Nightly `#79024`，核心分歧在于 `poll_next(self: 
 
 ![Stream::poll_next 与 UnixStream 的 Pin 契约分流](assets/12-pin-project-self-referential/fig-07.svg)
 
-其底层走「栈槽 + 线程局部指针」协议 [[18]](https://github.com/tokio-rs/async-stream)：宏将块体改写为普通 `!Unpin` `async` 块并把 `yield expr` 翻成 `yielder.send(expr).await`；每次外层进入 `poll_next` 时在当前线程栈上放置 `Option<T>` 槽位、将其裸指针写入 TLS，再轮询内部 `async` 状态机；`send(val)` 从 TLS 取槽写入 `Some(val)` 后立刻返回 `Pending`，外层随后清理 TLS 并按槽内状态返回 `Poll::Ready(Some(val))`、`Pending` 或 `Ready(None)`。该机制保持 0 次逐项堆分配，同时因底层是匿名 `async` 块而天然 `!Unpin`——遍历前需先 `let mut s = std::pin::pin!(s);`（跨函数返回用 `Box::pin`）。
+其底层走「栈槽 + 线程局部指针」协议：宏将块体改写为普通 `!Unpin` `async` 块并把 `yield expr` 翻成 `yielder.send(expr).await`；每次外层进入 `poll_next` 时在当前线程栈上放置 `Option<T>` 槽位、将其裸指针写入 TLS，再轮询内部 `async` 状态机；`send(val)` 从 TLS 取槽写入 `Some(val)` 后立刻返回 `Pending`，外层随后清理 TLS 并按槽内状态返回 `Poll::Ready(Some(val))`、`Pending` 或 `Ready(None)`。该机制保持 0 次逐项堆分配，同时因底层是匿名 `async` 块而天然 `!Unpin`——遍历前需先 `let mut s = std::pin::pin!(s);`（跨函数返回用 `Box::pin`）。
 
 ---
 
@@ -306,22 +306,22 @@ RFC 2996 长期停留在 Nightly `#79024`，核心分歧在于 `poll_next(self: 
 ### 5.1 【公开事故】`ouroboros` 自引用 `'static` 替换违背 Miri 别名与填充字节 UB（2023-06，`RUSTSEC-2023-0042`）
 
 - **时间与症状**：2023 年 6 月 11 日上报、6 月 12 日发布 `RUSTSEC-2023-0042`（`GHSA-87mf-9wg6-ppf8`，`ouroboros#88`） [[24]](https://rustsec.org/advisories/RUSTSEC-2023-0042.html)。安全使用 `ouroboros <= 0.15.0` 构造的自引用结构在升级 Miri 后批量触发 UB 报错。
-- **根因**：`0.15.0` 内部把自引用 `'this` 统一替换为 `'static` 存入结构体；Miri 新增校验要求随结构体传入函数的引用在整段函数执行期均保持有效，析构销毁所有者时内部引用提前失效直接违约。初版修复试图把结构体转存为 `[u8; N]` 字节数组并在方法内临时还原，又撞上对齐填充字节未初始化陷阱：按 `calc/12.py` 复算 `#[repr(C)] struct { tag: u8, val: u64 }`，16 B 中 offset `1..8` 含 7 B 未初始化填充，强转 `[u8; 16]` 立即构成未初始化 UB（且无法处理泛型尺寸） [[24]](https://rustsec.org/advisories/RUSTSEC-2023-0042.html)。
-- **处置**：`ouroboros >= 0.16.0` 将底层存储改为包裹 `MaybeUninit` 的字节数组以合法承载未初始化填充，重构引用重建路径修复 [[24]](https://rustsec.org/advisories/RUSTSEC-2023-0042.html)。
+- **根因**：`0.15.0` 内部把自引用 `'this` 统一替换为 `'static` 存入结构体；Miri 新增校验要求随结构体传入函数的引用在整段函数执行期均保持有效，析构销毁所有者时内部引用提前失效直接违约。初版修复试图把结构体转存为 `[u8; N]` 字节数组并在方法内临时还原，又撞上对齐填充字节未初始化陷阱：按 `calc/12.py` 复算 `#[repr(C)] struct { tag: u8, val: u64 }`，16 B 中 offset `1..8` 含 7 B 未初始化填充，强转 `[u8; 16]` 立即构成未初始化 UB（且无法处理泛型尺寸）。
+- **处置**：`ouroboros >= 0.16.0` 将底层存储改为包裹 `MaybeUninit` 的字节数组以合法承载未初始化填充，重构引用重建路径修复。
 - **遗留与教训**：把自引用伪装成 `'static` 引用的宏极易在别名模型收紧时崩塌；若确需使用需锁定 `ouroboros >= 0.16.0` 并常态过 Miri（另一起因 trait object 协变漏检引发的自引用漏洞 `self_cell` `RUSTSEC-2023-0070` 见 [RS-02](./02-lifetimes-variance.md) 第 5.2 节）。
 
 ### 5.2 【公开事故】`owning_ref` 多重 UAF 与 LLVM `noalias` 违背（2022-01～08，`RUSTSEC-2022-0040`）
 
 - **时间与症状**：2022 年 1 月 26 日上报、8 月 2 日发布 `RUSTSEC-2022-0040`（`GHSA-9qxh-258v-666c`，`memory-corruption`，汇总 `owning-ref-rs#49/#61/#71/#77`） [[25]](https://rustsec.org/advisories/RUSTSEC-2022-0040.html)，纯安全代码调用公开 API 即可触发 UAF。
-- **根因**：`OwningRef::map_with_owner`、`OwningRef::map`、`OwningRefMut::as_owner` 与 `OwningRefMut::as_owner_mut` 允许安全代码在派生引用存活期间重取所有者可变权限或借不严谨 `Deref` 引发重分配与释放导致 UAF；更深层地，将 `Box<T>` 与指向其内部的指针同置一结构并按值传递，直接违背新版 `rustc` 对 `Box` 发射 LLVM `noalias` 的独占假设 [[25]](https://rustsec.org/advisories/RUSTSEC-2022-0040.html)。
+- **根因**：`OwningRef::map_with_owner`、`OwningRef::map`、`OwningRefMut::as_owner` 与 `OwningRefMut::as_owner_mut` 允许安全代码在派生引用存活期间重取所有者可变权限或借不严谨 `Deref` 引发重分配与释放导致 UAF；更深层地，将 `Box<T>` 与指向其内部的指针同置一结构并按值传递，直接违背新版 `rustc` 对 `Box` 发射 LLVM `noalias` 的独占假设。
 - **处置**：维护者失联，至今无修复版本（`no patched versions`）；RustSec 建议全面替换（`safer_owning_ref` 或重构为索引偏移）。
 - **遗留与教训**：脱离 `Pin`/`UnsafePinned` 硬把 `Box` 与内部借用打包同存的设计会与 `noalias` 迎头相撞，CI 需硬拦截 `owning_ref`。
 
 ### 5.3 【公开事故】`pin-project-lite#100` 选项组合越界（2026-12）与 `pin-utils` 归档（2026-10～11）
 
 - **时间与症状**：2026 年 12 月 1 日 `taiki-e/pin-project-lite#100`（原 `@skerkour` 报告）披露声明式宏错误允许 `#[project_replace = ...]` 与 `impl PinnedDrop` 同时编译通过 [[17]](https://github.com/taiki-e/pin-project-lite/issues/100)。此前 2026 年 10 月 1 日，`pin-utils` 在 `0.1.1` 后归档，RustSec 于 11 月 5 日发布 `RUSTSEC-2026-0441` [[26]](https://rustsec.org/advisories/RUSTSEC-2026-0441.html)。
-- **根因**：`project_replace` 把非 `#[pin]` 字段按值移出并就地析构原 `#[pin]` 字段，与假定整个 `Self` 完整可读的 `PinnedDrop` 天然互斥；`__pin_project_constant` 宏分支漏检替换标识列表为空，放行了不健全组合 [[17]](https://github.com/taiki-e/pin-project-lite/issues/100)。
-- **处置**：作者当日合并 commit `28b0bbd` 在 `PinnedDrop` 分支硬校验 `[]` 拒编并新增 UI 失败回归测试，次日（2026 年 12 月 2 日）发 `0.2.19` 并将受影响旧版（`0.2.18`/`0.2.17`/`0.2.16` 等）批量撤回 [[17]](https://github.com/taiki-e/pin-project-lite/issues/100)。
+- **根因**：`project_replace` 把非 `#[pin]` 字段按值移出并就地析构原 `#[pin]` 字段，与假定整个 `Self` 完整可读的 `PinnedDrop` 天然互斥；`__pin_project_constant` 宏分支漏检替换标识列表为空，放行了不健全组合。
+- **处置**：作者当日合并 commit `28b0bbd` 在 `PinnedDrop` 分支硬校验 `[]` 拒编并新增 UI 失败回归测试，次日（2026 年 12 月 2 日）发 `0.2.19` 并将受影响旧版（`0.2.18`/`0.2.17`/`0.2.16` 等）批量撤回。
 - **遗留与教训**：即便是零依赖高频基础设施宏，选项交叉处仍会漏防；需锁死 `pin-project-lite >= 0.2.19` 并清理归档 `pin-utils`。
 
 ![ouroboros 填充未初始化与 project_replace 越界剖面](assets/12-pin-project-self-referential/fig-08.svg)
@@ -345,18 +345,18 @@ RFC 2996 长期停留在 Nightly `#79024`，核心分歧在于 `poll_next(self: 
 
 ## 第 6 章 · Runbook：Pin、Projection 与自引用结构排障与 CI 门禁清单
 
-- [ ] **拦截不健全自引用与旧版投影依赖**：发版核查 `Cargo.lock`，出现 `owning_ref`、`ouroboros < 0.16.0`、`self_cell < 1.0.2`、`pin-project-lite < 0.2.19` 或归档 `pin-utils`（阈值 = 0）即阻断合入。命令：`cargo audit --deny warnings && cargo tree -i owning_ref -i ouroboros -i pin-project-lite -i pin-utils`。事故：`RUSTSEC-2023-0042` [[24]](https://rustsec.org/advisories/RUSTSEC-2023-0042.html)、`RUSTSEC-2022-0040` [[25]](https://rustsec.org/advisories/RUSTSEC-2022-0040.html)、`pin-project-lite#100` [[17]](https://github.com/taiki-e/pin-project-lite/issues/100)、`RUSTSEC-2026-0441` [[26]](https://rustsec.org/advisories/RUSTSEC-2026-0441.html)。
-- [ ] **清零业务侧手写 `Pin` 不安全投影**：非底层运行时代码出现手写 `Pin::new_unchecked`/`get_unchecked_mut`/`map_unchecked_mut` 计数阈值 = 0，统一换 `core::pin::pin!`（Rust 1.68+）与 `pin-project-lite`/`pin-project`；保留项逐条补齐四公理 `// SAFETY:` 证明。命令：`rg -n "(new_unchecked|get_unchecked_mut|map_unchecked|into_inner_unchecked)\(" src/`。机制：第 1.3 / 2.2 节 [[2]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/pin.rs)。
-- [ ] **核查自引用结构体 `PhantomPinned` 与初始化次序**：扫描含裸指针且配 `Pin` 的结构体，缺失 `PhantomPinned` 或含无条件 `impl Unpin` 阈值 = 0，确认自指针在 `Box::new` 后、`Box::into_pin` 前写入。命令：`rg -n "impl.*Unpin\s+for|PhantomPinned" src/`。事故：第 5.4 节 [[2]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/pin.rs)。
-- [ ] **阻断 `ManuallyDrop<T>` 与 `#[repr(packed)]` 结构化投影**：同类型同时出现 `repr(packed)` 与 `Pin` 投影、或对 `ManuallyDrop` 内部做 `map_unchecked_mut` 阈值 = 0，发现即拒审拆分。命令：`rg -n "repr\(packed|ManuallyDrop" src/`。机制：第 1.2 / 1.3 节 [[2]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/pin.rs)[[7]](https://doc.rust-lang.org/nomicon/other-reprs.html)。
-- [ ] **严查闭包按值捕获后的 `Pin::new_unchecked` 逃逸**：`move ||` 内对捕获变量做 `Pin::new_unchecked(&mut var)` 计数阈值 = 0（闭包可移动导致违约），改为外层先 `let mut x = std::pin::pin!(x);` 再捕获 `Pin<&mut _>`。命令：`rg -n "move\s*\|.*Pin::new_unchecked" src/`。机制：第 1.2 节 [[2]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/pin.rs)。
-- [ ] **收敛 `pin-project-lite` 与 `pin-project` 选型**：无 `syn`/`proc-macro2` 的库选 `pin-project-lite >= 0.2.19` 降编译耗时；已有过程宏链且需元组结构或 `UnsafeUnpin` 选 `pin-project`，同仓避免混用（混用数 ≤ 1）。命令：`cargo tree -p pin-project -p pin-project-lite -p syn`。机制：第 2.3 节 [[15]](https://github.com/taiki-e/pin-project-lite)[[16]](https://github.com/taiki-e/pin-project)。
-- [ ] **治理循环内 `select!` 与 `!Unpin` 流编译报错**：`async_stream::stream!`/`try_stream!` 在循环外用 `std::pin::pin!(s)`（0 堆分配）或跨任务传 `Box::pin(s)`，防每次迭代重建状态机丢进度。命令：`cargo check --all-targets && rg -n "pin_mut!|tokio::pin!|std::pin::pin!" src/`。机制：第 4.2 / 4.3 节 [[13]](https://blog.rust-lang.org/2023/03/09/Rust-1.68.0/)[[22]](https://without.boats/blog/three-problems-of-pinning/)。
-- [ ] **消除热路径逐层 `Box::pin` 分配放大**：组合器单请求触发 > 2 次堆分配或分配速率 > 100,000 allocs/s 时，改用 `pin-project-lite` 内联组合并将堆固定收敛至最外层单次 `Box::pin` 或局部 `pin!`。命令：`rg -n "Box::pin\(" src/` 配 `dhat`/`heaptrack`，复算跑 `python3 calc/12.py`。机制：第 1.3 节 [[1]](https://doc.rust-lang.org/std/pin/index.html)。
-- [ ] **夜间 CI 用 Miri 双别名模型验证自引用代码**：含自引用指针、`Pin::new_unchecked` 或 `ouroboros` 的模块在 CI 跑 Stacked 与 Tree Borrows，任意别名或未初始化填充告警（阈值 = 0）即阻断合入。命令：`MIRIFLAGS="-Zmiri-tree-borrows" cargo +nightly miri test && cargo +nightly miri test`。事故：`RUSTSEC-2023-0042` [[24]](https://rustsec.org/advisories/RUSTSEC-2023-0042.html)。
-- [ ] **用 `cargo expand` 核查投影宏展开边界**：改动 `#[pin]`、`PinnedDrop` 或 `#[project(!Unpin)]` 后展开核对 `MustNotImplDrop`、`__assert_not_repr_packed` 与条件 `Unpin`（字段漏标 `#[pin]` 阈值 = 0）。命令：`cargo expand --lib <module_path>`。机制：第 2.2 节 [[15]](https://github.com/taiki-e/pin-project-lite)。
-- [ ] **监控异步状态机与 `UnsafePinned` 布局膨胀**：高频 `Future`/`Stream` 体积 > 2 KiB 或 `Option<UnsafePinned<T>>` 因 niche 阻断致数组翻倍时拆分冷路径或单独装箱。命令：`RUSTFLAGS="-Zprint-type-sizes" cargo +nightly build --release 2>&1 | rg "print-type-size" | head -n 40`。机制：第 3.3 节 [[4]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/pin/unsafe_pinned.rs)。
-- [ ] **核对 `UnixStream` 等 `AsyncRead` 包装层的 `Unpin` 传递**：仅含 `Unpin` 字段的封装保持自动 `impl Unpin` 以支持 `&mut` 直调 `.read().await`；含 `!Unpin` 状态机则经 `pin-project-lite` 暴露投影并注明需 `pin!`。命令：`cargo doc --no-deps` 检查自动特征表。机制：第 4.1 节 [[19]](https://docs.rs/tokio/latest/tokio/net/struct.UnixStream.html)。
+- [ ] **拦截不健全自引用与旧版投影依赖**：发版核查 `Cargo.lock`，出现 `owning_ref`、`ouroboros < 0.16.0`、`self_cell < 1.0.2`、`pin-project-lite < 0.2.19` 或归档 `pin-utils`（阈值 = 0）即阻断合入。命令：`cargo audit --deny warnings && cargo tree -i owning_ref -i ouroboros -i pin-project-lite -i pin-utils`。事故：第 5.1–5.3 节。
+- [ ] **清零业务侧手写 `Pin` 不安全投影**：非底层运行时代码出现手写 `Pin::new_unchecked`/`get_unchecked_mut`/`map_unchecked_mut` 计数阈值 = 0，统一换 `core::pin::pin!`（Rust 1.68+）与 `pin-project-lite`/`pin-project`；保留项逐条补齐四公理 `// SAFETY:` 证明。命令：`rg -n "(new_unchecked|get_unchecked_mut|map_unchecked|into_inner_unchecked)\(" src/`。机制：第 1.3 / 2.2 节。
+- [ ] **核查自引用结构体 `PhantomPinned` 与初始化次序**：扫描含裸指针且配 `Pin` 的结构体，缺失 `PhantomPinned` 或含无条件 `impl Unpin` 阈值 = 0，确认自指针在 `Box::new` 后、`Box::into_pin` 前写入。命令：`rg -n "impl.*Unpin\s+for|PhantomPinned" src/`。事故：第 5.4 节。
+- [ ] **阻断 `ManuallyDrop<T>` 与 `#[repr(packed)]` 结构化投影**：同类型同时出现 `repr(packed)` 与 `Pin` 投影、或对 `ManuallyDrop` 内部做 `map_unchecked_mut` 阈值 = 0，发现即拒审拆分。命令：`rg -n "repr\(packed|ManuallyDrop" src/`。机制：第 1.2 / 1.3 节。
+- [ ] **严查闭包按值捕获后的 `Pin::new_unchecked` 逃逸**：`move ||` 内对捕获变量做 `Pin::new_unchecked(&mut var)` 计数阈值 = 0（闭包可移动导致违约），改为外层先 `let mut x = std::pin::pin!(x);` 再捕获 `Pin<&mut _>`。命令：`rg -n "move\s*\|.*Pin::new_unchecked" src/`。机制：第 1.2 节。
+- [ ] **收敛 `pin-project-lite` 与 `pin-project` 选型**：无 `syn`/`proc-macro2` 的库选 `pin-project-lite >= 0.2.19` 降编译耗时；已有过程宏链且需元组结构或 `UnsafeUnpin` 选 `pin-project`，同仓避免混用（混用数 ≤ 1）。命令：`cargo tree -p pin-project -p pin-project-lite -p syn`。机制：第 2.3 节。
+- [ ] **治理循环内 `select!` 与 `!Unpin` 流编译报错**：`async_stream::stream!`/`try_stream!` 在循环外用 `std::pin::pin!(s)`（0 堆分配）或跨任务传 `Box::pin(s)`，防每次迭代重建状态机丢进度。命令：`cargo check --all-targets && rg -n "pin_mut!|tokio::pin!|std::pin::pin!" src/`。机制：第 4.2 / 4.3 节。
+- [ ] **消除热路径逐层 `Box::pin` 分配放大**：组合器单请求触发 > 2 次堆分配或分配速率 > 100,000 allocs/s 时，改用 `pin-project-lite` 内联组合并将堆固定收敛至最外层单次 `Box::pin` 或局部 `pin!`。命令：`rg -n "Box::pin\(" src/` 配 `dhat`/`heaptrack`，复算跑 `python3 calc/12.py`。机制：第 1.3 节。
+- [ ] **夜间 CI 用 Miri 双别名模型验证自引用代码**：含自引用指针、`Pin::new_unchecked` 或 `ouroboros` 的模块在 CI 跑 Stacked 与 Tree Borrows，任意别名或未初始化填充告警（阈值 = 0）即阻断合入。命令：`MIRIFLAGS="-Zmiri-tree-borrows" cargo +nightly miri test && cargo +nightly miri test`。事故：第 5.1 节。
+- [ ] **用 `cargo expand` 核查投影宏展开边界**：改动 `#[pin]`、`PinnedDrop` 或 `#[project(!Unpin)]` 后展开核对 `MustNotImplDrop`、`__assert_not_repr_packed` 与条件 `Unpin`（字段漏标 `#[pin]` 阈值 = 0）。命令：`cargo expand --lib <module_path>`。机制：第 2.2 节。
+- [ ] **监控异步状态机与 `UnsafePinned` 布局膨胀**：高频 `Future`/`Stream` 体积 > 2 KiB 或 `Option<UnsafePinned<T>>` 因 niche 阻断致数组翻倍时拆分冷路径或单独装箱。命令：`RUSTFLAGS="-Zprint-type-sizes" cargo +nightly build --release 2>&1 | rg "print-type-size" | head -n 40`。机制：第 3.3 节。
+- [ ] **核对 `UnixStream` 等 `AsyncRead` 包装层的 `Unpin` 传递**：仅含 `Unpin` 字段的封装保持自动 `impl Unpin` 以支持 `&mut` 直调 `.read().await`；含 `!Unpin` 状态机则经 `pin-project-lite` 暴露投影并注明需 `pin!`。命令：`cargo doc --no-deps` 检查自动特征表。机制：第 4.1 节。
 
 ---
 
