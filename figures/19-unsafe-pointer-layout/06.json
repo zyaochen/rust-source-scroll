@@ -3,29 +3,29 @@
   "title": "MaybeUninit 生命周期状态机与未初始化 UB 红线",
   "subtitle": "union { uninit: (), value: ManuallyDrop<T> } 屏蔽隐式 Drop，状态跃迁全由调用方以写入证明担保",
   "badge": "状态机涂鸦",
-  "width": 1140,
-  "row_height": 175,
+  "width": 1160,
+  "row_height": 195,
   "states": [
     {"id": "uninit", "label": "Uninit (raw)", "sub": "MaybeUninit::uninit() 任意未定字节", "row": 0, "col": 0, "tone": "slate", "icon": "clock"},
-    {"id": "partial", "label": "PartialInit", "sub": "&raw mut + ptr::write 逐槽/逐字段写入", "row": 0, "col": 1, "tone": "amber", "icon": "server"},
-    {"id": "init", "label": "Initialized", "sub": "全部非填充字节满足 T 有效性契约", "row": 0, "col": 2, "tone": "blue", "icon": "crown"},
-    {"id": "ub", "label": "Immediate UB", "sub": "提前 assume_init / assume_init_mut 造非法引用", "row": 1, "col": 0, "tone": "red", "icon": "crash"},
-    {"id": "leaked", "label": "Leak / GuardDrop", "sub": "Panic 展开不调 T::drop，需 DropGuard 回收前缀", "row": 1, "col": 1, "tone": "purple", "icon": "zzz"},
-    {"id": "owned", "label": "Owned T / Dropped", "sub": "assume_init() 移交或 assume_init_drop() 显式析构", "row": 1, "col": 2, "tone": "green", "icon": "server"}
+    {"id": "partial", "label": "PartialInit", "sub": "&raw mut + ptr::write 逐槽写入", "row": 0, "col": 1, "tone": "amber", "icon": "server"},
+    {"id": "init", "label": "Initialized", "sub": "全非填充字节满足 T 有效性", "row": 0, "col": 2, "tone": "blue", "icon": "crown"},
+    {"id": "ub", "label": "Immediate UB", "sub": "提前 assume_init / assume_init_mut", "row": 1, "col": 0, "tone": "red", "icon": "crash"},
+    {"id": "leaked", "label": "Leak / GuardDrop", "sub": "Panic 不调 Drop，需 Guard 回滚", "row": 1, "col": 1, "tone": "purple", "icon": "zzz"},
+    {"id": "owned", "label": "Owned T / Dropped", "sub": "assume_init 移交或显式析构", "row": 1, "col": 2, "tone": "green", "icon": "server"}
   ],
   "transitions": [
-    {"from": "uninit", "to": "partial", "label": "as_mut_ptr / &raw mut + write", "tone": "amber", "curve": -16},
-    {"from": "partial", "to": "init", "label": "全部字段/元素写毕", "tone": "blue", "curve": -16},
-    {"from": "uninit", "to": "init", "label": "write(val) / 合法 zeroed()", "tone": "green", "curve": -68},
-    {"from": "init", "to": "owned", "label": "assume_init / drop", "tone": "green", "curve": 20},
-    {"from": "uninit", "to": "ub", "label": "assume_init_mut / 直接读取", "tone": "red", "style": "dashed", "curve": 18},
-    {"from": "partial", "to": "ub", "label": "漏写字段即 assume_init", "tone": "red", "style": "dashed", "curve": 24},
-    {"from": "partial", "to": "leaked", "label": "中途 panic 展开", "tone": "purple", "curve": 20}
+    {"from": "uninit", "to": "partial", "label": "&raw mut + write", "tone": "amber", "curve": -18},
+    {"from": "partial", "to": "init", "label": "全部字段写毕", "tone": "blue", "curve": -18},
+    {"from": "uninit", "to": "init", "label": "write(val) / 合法 zeroed()", "tone": "green", "curve": -118},
+    {"from": "init", "to": "owned", "label": "assume_init / drop", "tone": "green", "curve": 18},
+    {"from": "uninit", "to": "ub", "label": "assume_init_mut / 直接读", "tone": "red", "style": "dashed", "curve": -22},
+    {"from": "partial", "to": "ub", "label": "漏写即 assume_init", "tone": "red", "style": "dashed", "curve": 28},
+    {"from": "partial", "to": "leaked", "label": "中途 panic 展开", "tone": "purple", "curve": 18}
   ],
   "guards_title": "MaybeUninit 安全护栏（library/core/src/mem/maybe_uninit.rs @1.91.1）",
   "guards": [
     "禁止对未初始化槽位构造 &mut T（包括传给 io::Read::read），须通过 *mut T 与 ptr::write 写入",
-    "二次调用 write() 覆盖已初始化的 Drop 类型会静默泄漏旧值；多元素初始化应配 DropGuard 回滚已写前缀"
+    "二次调用 write() 覆盖已初始化的 Drop 类型会静默泄漏旧值；多元素初始化可配 DropGuard 回滚已写前缀"
   ],
   "note": "来源：library/core/src/mem/maybe_uninit.rs @1.91.1 与 RUSTSEC-2023-0087（simd-json-derive）。"
 }

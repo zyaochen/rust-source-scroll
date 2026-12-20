@@ -2,7 +2,7 @@
   "type": "quorum_ring",
   "mode": "quorum",
   "title": "Rust 抽象机 UB 四维约束圈与高频叠加故障区",
-  "subtitle": "跨过 unsafe 块后，指针与布局代码必须同时落在四类约束交集之内，破任一圈即触发未定义行为",
+  "subtitle": "跨过 unsafe 块后，指针与布局代码均须同时落在四类约束交集之内，破任一圈即触发未定义行为",
   "badge": "UB 边界",
   "width": 1140,
   "body_height": 470,
