@@ -3,8 +3,8 @@
   "title": "build.rs 与过程宏在构建图里的边界对照",
   "subtitle": "两者皆在编译宿主机执行任意 Rust 代码，但输入对象、产物缓存与生态职责完全不同",
   "badge": "构建边界",
-  "width": 1140,
-  "name_col_width": 190,
+  "width": 1240,
+  "name_col_width": 180,
   "name_col_title": "机制维度",
   "columns": ["build.rs 构建脚本", "proc-macro 过程宏（详 RS-22）", "纯 Rust 库 + 声明宏"],
   "rows": [

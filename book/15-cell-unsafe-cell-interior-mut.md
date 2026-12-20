@@ -12,11 +12,11 @@
 
 ## 导读 · 先给结论
 
-- **`UnsafeCell<T>` 是撤销 `&T` 不可变约束的唯一入口，且 0 B 布局税**：Rust 1.91.1 的 `library/core/src/cell.rs` 与 `marker.rs` 借 `#[lang = "unsafe_cell"]`、`#[repr(transparent)]` 与 `!Freeze` 撤销 `&T` 上的 LLVM `noalias readonly` 假设并禁止置入 `.rodata` [[1]](https://doc.rust-lang.org/reference/interior-mutability.html)[[6]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/cell.rs)[[7]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/marker.rs)。它不解除 `&mut T` 独占性、显式 `!Sync` 且对 `T` 保持不变性 [[2]](https://doc.rust-lang.org/nomicon/aliasing.html)[[3]](https://doc.rust-lang.org/nomicon/subtyping.html)。
-- **`Cell<T>` 不交出内部引用换取 0 B 开销，`RefCell<T>` 以 8 B `isize` 将借用检查延至运行期**：`Cell<T>` 在 Rust 1.37 补齐 `from_mut`/`as_slice_of_cells`，Rust 1.88 稳定 `Cell::update` 与 `const Cell`，Rust 1.91 稳定 `as_array_of_cells` [[6]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/cell.rs)[[13]](https://blog.rust-lang.org/2019/08/15/Rust-1.37.0/)[[17]](https://blog.rust-lang.org/2025/06/26/Rust-1.88.0/)[[18]](https://blog.rust-lang.org/2025/10/30/Rust-1.91.0/)。`RefCell<T>` 对 1 B `u8` 放大至 16 B（+1,500.0%），守卫 `Ref`/`RefMut` 因 `rust#63787` 改存 `NonNull<T>` 规避参数级 `noalias` 误编译 [[20]](https://github.com/rust-lang/rust/issues/63787)。
-- **`OnceCell`/`LazyCell` 与 `OnceLock`/`LazyLock` 在毒化与重入上完全分叉**：Rust 1.70 稳定 `OnceCell`/`OnceLock`（Rust 1.86 补 `wait`），Rust 1.80 稳定 `LazyCell`/`LazyLock`（Rust 1.89 补 `DerefMut`） [[14]](https://blog.rust-lang.org/2023/06/01/Rust-1.70.0/)[[15]](https://blog.rust-lang.org/2024/07/25/Rust-1.80.0/)[[16]](https://blog.rust-lang.org/2025/04/03/Rust-1.86.0/)[[30]](https://github.com/rust-lang/rust/blob/1.91.1/RELEASES.md)。Linux 下两者共用 4 B 四态 futex `Once`（`COMPLETE = 0`、`RUNNING = 1`、`POISONED = 2`、`INCOMPLETE = 3`、`QUEUED = 4`） [[12]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sys/sync/once/futex.rs)；闭包 panic 时 `OnceLock` 永不毒化、`LazyLock` 永久毒化，而两者重入自身初始化均会直接自死锁 [[10]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sync/once_lock.rs)[[11]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sync/lazy_lock.rs)[[19]](https://rust-lang.github.io/rfcs/2788-standard-lazy-types.html)。
-- **嵌入式与百万级图可用 `TakeCell` 或 `GhostCell` 摆脱 `RefCell` 开销**：Tock OS（PLOS 2015 → APSys 2017 → SOSP 2017）在 64 KiB SRAM 无 MMU Cortex-M4 上改用零 `unsafe` `TakeCell<'a, T>`（0 B 标签、重入返 `None`），64 组驱动胶囊状态仅占 1.0 KiB（1.6% SRAM），较全量 `RefCell`（1.8 KiB）省去 75.0% 增幅 [[23]](https://tockos.org/papers/)[[24]](https://docs.tockos.org/tock_cells/)。`GhostCell`（ICFP 2021）用品牌令牌把每节点开销压至 0 B，100 万 `u64` 节点相对 `RefCell` 节省 7.6 MiB [[25]](https://plv.mpi-sws.org/rustbelt/ghostcell/)。
-- **手写替代 `Cell` 与回调重入构成最高发线上故障**：不计数的定制 `Cell` 造出双重 `&mut`（`actix-service` `RUSTSEC-2020-0046`） [[26]](https://rustsec.org/advisories/RUSTSEC-2020-0046.html)；惰性 panic 路径误用 `unreachable_unchecked` 触发 UB（`once_cell` `RUSTSEC-2019-0017`） [[27]](https://rustsec.org/advisories/RUSTSEC-2019-0017.html)；持 `RefMut` 调外部回调反复引发崩溃（Deno `#25515`、Winit `#1476`） [[28]](https://github.com/denoland/deno/issues/25515)[[29]](https://github.com/rust-windowing/winit/issues/1476)。
+- **`UnsafeCell<T>` 是撤销 `&T` 不可变约束的唯一入口，且 0 B 布局税**：Rust 1.91.1 的 `library/core/src/cell.rs` 与 `marker.rs` 借 `#[lang = "unsafe_cell"]`、`#[repr(transparent)]` 与 `!Freeze` 撤销 `&T` 上的 LLVM `noalias readonly` 并禁止置入 `.rodata` [[1]](https://doc.rust-lang.org/reference/interior-mutability.html)[[6]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/cell.rs)[[7]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/marker.rs)。它不解除 `&mut T` 独占性、显式 `!Sync` 且对 `T` 保持不变性 [[2]](https://doc.rust-lang.org/nomicon/aliasing.html)[[3]](https://doc.rust-lang.org/nomicon/subtyping.html)。
+- **`Cell<T>` 不交出内部引用换取 0 B 开销，`RefCell<T>` 以 8 B `isize` 将借用检查延至运行期**：`Cell<T>` 在 Rust 1.37 补齐 `from_mut`/`as_slice_of_cells`，Rust 1.88 稳定 `Cell::update` 与 `const Cell`，Rust 1.91 稳定 `as_array_of_cells` [[13]](https://blog.rust-lang.org/2019/08/15/Rust-1.37.0/)[[17]](https://blog.rust-lang.org/2025/06/26/Rust-1.88.0/)[[18]](https://blog.rust-lang.org/2025/10/30/Rust-1.91.0/)。`RefCell<T>` 对 1 B `u8` 放大至 16 B（+1,500.0%），守卫因 `rust#63787` 改存 `NonNull<T>` 规避参数 `noalias` 误编译 [[20]](https://github.com/rust-lang/rust/issues/63787)。
+- **`OnceCell`/`LazyCell` 与 `OnceLock`/`LazyLock` 在毒化与重入上完全分叉**：Rust 1.70 稳定 `OnceCell`/`OnceLock`（Rust 1.86 补 `wait`），Rust 1.80 稳定 `LazyCell`/`LazyLock`（Rust 1.89 补 `DerefMut`） [[14]](https://blog.rust-lang.org/2023/06/01/Rust-1.70.0/)[[15]](https://blog.rust-lang.org/2024/07/25/Rust-1.80.0/)[[16]](https://blog.rust-lang.org/2025/04/03/Rust-1.86.0/)[[30]](https://github.com/rust-lang/rust/blob/1.91.1/RELEASES.md)。Linux 下共用 4 B 四态 futex `Once` [[12]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sys/sync/once/futex.rs)；闭包 panic 时 `OnceLock` 永不毒化、`LazyLock` 永久毒化，而两者重入自身初始化均会自死锁 [[19]](https://rust-lang.github.io/rfcs/2788-standard-lazy-types.html)。
+- **嵌入式与百万级图可用 `TakeCell` 或 `GhostCell` 摆脱 `RefCell` 开销**：Tock OS（PLOS 2015 → APSys 2017 → SOSP 2017）在 64 KiB SRAM 无 MMU Cortex-M4 上改用零 `unsafe` `TakeCell<'a, T>`，64 组胶囊状态仅 1.0 KiB（1.6% SRAM），较全量 `RefCell`（1.8 KiB）省去 75.0% 增幅 [[23]](https://tockos.org/papers/)[[24]](https://docs.tockos.org/tock_cells/)。`GhostCell`（ICFP 2021）用品牌令牌将每节点开销压至 0 B，100 万 `u64` 节点省 7.6 MiB [[25]](https://plv.mpi-sws.org/rustbelt/ghostcell/)。
+- **手写替代 `Cell` 与回调重入构成最高发线上故障**：无追踪定制 `Cell` 造出双重 `&mut`（`actix-service` `RUSTSEC-2020-0046`） [[26]](https://rustsec.org/advisories/RUSTSEC-2020-0046.html)；惰性 panic 误用 `unreachable_unchecked` 触发 UB（`once_cell` `RUSTSEC-2019-0017`） [[27]](https://rustsec.org/advisories/RUSTSEC-2019-0017.html)；持 `RefMut` 调外部回调反复崩溃（Deno `#25515`、Winit `#1476`） [[28]](https://github.com/denoland/deno/issues/25515)[[29]](https://github.com/rust-windowing/winit/issues/1476)。
 
 沿着「结构、时序、成本、演进」四维，本篇落在单线程与一次写内部可变性层：剖析七大原语的结构布局与状态机时序，以 `calc/15.py` 复算 64/32 位体积放大、niche 与死锁耗时，并串起 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[4]](https://github.com/sunface/rust-course) 与 Rustonomicon [[2]](https://doc.rust-lang.org/nomicon/aliasing.html)，细节以 Rust 1.91.1 源码与 Mara Bos 著述 [[5]](https://marabos.nl/atomics/basics.html) 核实）。边界：锁与通道归 [RS-13](./13-send-sync-mutex-channel.md)，原子序归 [RS-14](./14-atomics-memory-ordering.md)，`thread_local!` 归 [RS-16](./16-thread-tls-localkey.md)，`Rc`/`Arc` 归 [RS-18](./18-box-rc-arc-weak.md)，`MaybeUninit`/`union` 归 [RS-19](./19-unsafe-pointer-layout.md)，`variance` 归 [RS-02](./02-lifetimes-variance.md)，Go 对照见 [GS-14](https://zyaochen.github.io/go-source-scroll/14-sync-primitives/)。
 
@@ -67,7 +67,7 @@ impl<T: PointeeSized> !Freeze for UnsafeCell<T> {}
 
 ### 1.2 `UnsafeCell` 零开销布局、演进里程碑与 `SyncUnsafeCell`
 
-`#[repr(transparent)]` 保证 `UnsafeCell<T>` 与 `T` 拥有完全相同的大小与对齐，0 B 额外开销 [[6]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/cell.rs)。`get(&self) -> *mut T` 仅做零指令强转 `self as *const UnsafeCell<T> as *const T as *mut T`。十年间其 API 持续消减构造非法临时引用的隐患：
+`#[repr(transparent)]` 保证 `UnsafeCell<T>` 与 `T` 大小对齐完全一致，0 B 额外开销；`get(&self) -> *mut T` 仅做零指令指针强转。十年间其 API 持续消减构造非法临时引用的隐患：
 
 | Rust 版本 | 稳定 API / 特性 | 解决的工程痛点 |
 |---|---|---|
@@ -80,7 +80,7 @@ impl<T: PointeeSized> !Freeze for UnsafeCell<T> {}
 | Nightly (`#95439`) | `SyncUnsafeCell<T>`（`sync_unsafe_cell`） | 免样板 `Sync` 封装，替代 `static mut` [[22]](https://github.com/rust-lang/rust/issues/95439) |
 | Nightly (`#136327`) | `as_ref_unchecked` / `as_mut_unchecked` / `replace` | 简化高频指针解引用并显式标注安全前提 |
 
-初始化 `MaybeUninit<UnsafeCell<T>>` 时，写 `UnsafeCell::get(&*m.as_ptr())` 会因创建指向未初始化内存的引用而触发 UB，Rust 1.56 的 `UnsafeCell::raw_get(m.as_ptr())` 让操作全程停留在裸指针域。Rust 1.91.1 第 2476 行的 `SyncUnsafeCell<T>`（Nightly `#95439`）则在 `#[repr(transparent)]` 上叠加 `unsafe impl<T: ?Sized + Sync> Sync`，面向自管同步的无锁全局槽位 [[6]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/cell.rs)[[22]](https://github.com/rust-lang/rust/issues/95439)。
+初始化 `MaybeUninit<UnsafeCell<T>>` 时，写 `UnsafeCell::get(&*m.as_ptr())` 会因构造指向未初始化内存的引用而触发 UB，Rust 1.56 的 `raw_get(m.as_ptr())` 全程停留在裸指针域。Rust 1.91.1 第 2476 行的 `SyncUnsafeCell<T>` 则在 `#[repr(transparent)]` 上叠加 `unsafe impl<T: ?Sized + Sync> Sync`，面向自管同步的无锁全局槽位。
 
 ---
 
@@ -177,13 +177,13 @@ pub struct RefMut<'b, T: ?Sized + 'b> {
 
 ### 3.1 单线程 `OnceCell` 与 `LazyCell`：零锁 niche 优化与重入即 Panic
 
-`core::cell::OnceCell<T>`（Rust 1.70 稳定，位于 `library/core/src/cell/once.rs`）仅含单个字段 `inner: UnsafeCell<Option<T>>` 与 `!Sync` [[8]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/cell/once.rs)。复用 `Option<T>` 让 `OnceCell<Box<u64>>`（8 B）与 `OnceCell<String>`（24 B）凭借空指针 niche 实现 0 B 标签开销。`set(val)` 接受现成值并返回 `Result<(), T>`，`get_or_init(f)` 按需调用标为 `#[cold]` 的 `try_init`；若闭包 `f` 重入并提前写入了同一槽位，`try_insert` 失败随即触发 `panic!("reentrant init")` [[8]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/cell/once.rs)。
+`core::cell::OnceCell<T>`（Rust 1.70 稳定，位于 `library/core/src/cell/once.rs`）仅含 `inner: UnsafeCell<Option<T>>` 与 `!Sync` [[8]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/cell/once.rs)。复用 `Option<T>` 让 `OnceCell<Box<u64>>`（8 B）与 `OnceCell<String>`（24 B）凭借空指针 niche 实现 0 B 标签。`set(val)` 接受现成值并返回 `Result<(), T>`，`get_or_init(f)` 按需调用 `#[cold]` 的 `try_init`；若闭包 `f` 重入写入同一槽位，`try_insert` 失败即触发 `panic!("reentrant init")`。
 
-`core::cell::LazyCell<T, F = fn() -> T>`（Rust 1.80 稳定，Rust 1.89 经 PR `#129334` 稳定 `DerefMut`，位于 `library/core/src/cell/lazy.rs`）把初始化函数内嵌为 `UnsafeCell<State<T, F>>`（`enum State { Uninit(F), Init(T), Poisoned }`） [[9]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/cell/lazy.rs)[[30]](https://github.com/rust-lang/rust/blob/1.91.1/RELEASES.md)。其冷路径 `really_init` 在调用 `f()` 前先执行 `mem::replace(state, State::Poisoned)`，成功后改用裸指针 `this.state.get().write(State::Init(data))` 覆写：一招同时达成「`f()` panic 即永久毒化」与「`f()` 重入立刻命中 `Poisoned` 并 panic」 [[9]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/cell/lazy.rs)。
+`core::cell::LazyCell<T, F = fn() -> T>`（Rust 1.80 稳定，Rust 1.89 经 PR `#129334` 补 `DerefMut`，位于 `library/core/src/cell/lazy.rs`）将初始化函数内嵌为 `UnsafeCell<State<T, F>>`（`Uninit(F)` / `Init(T)` / `Poisoned`） [[9]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/cell/lazy.rs)。其冷路径 `really_init` 在调 `f()` 前先 `mem::replace(state, State::Poisoned)`，成功后用裸指针 `write(State::Init(data))` 覆写，一招同时达成 panic 永久毒化与重入立即 panic。
 
 ### 3.2 多线程 `OnceLock` 与 `LazyLock`：`Once` 四态 futex、毒化分叉与重入死锁
 
-多线程版本 `std::sync::OnceLock<T>`（Rust 1.70，Rust 1.86 补 `wait()`）与 `std::sync::LazyLock<T, F = fn() -> T>`（Rust 1.80，Rust 1.89 补 `DerefMut`）放弃 `Option`/`enum` 判别符，改用 `std::sync::Once` 同步 [[10]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sync/once_lock.rs)[[11]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sync/lazy_lock.rs)[[16]](https://blog.rust-lang.org/2025/04/03/Rust-1.86.0/)：
+多线程版本 `std::sync::OnceLock<T>`（Rust 1.70，Rust 1.86 补 `wait()`）与 `std::sync::LazyLock<T, F = fn() -> T>`（Rust 1.80，Rust 1.89 补 `DerefMut`）放弃 `Option`/`enum` 判别符，改用 `std::sync::Once` 同步 [[10]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sync/once_lock.rs)[[11]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sync/lazy_lock.rs)：
 
 ```rust
 // library/std/src/sync/once_lock.rs & lazy_lock.rs (Rust 1.91.1 节选)
@@ -199,14 +199,14 @@ pub struct LazyLock<T, F = fn() -> T> {
 }
 ```
 
-Linux 下 `library/std/src/sys/sync/once/futex.rs` 仅占 4 B `Futex`（macOS 为 `queue.rs` 的 8 B `AtomicPtr` 栈链表），低 3 位编码全量协议 [[12]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sys/sync/once/futex.rs)：`COMPLETE = 0`（全零加速热路径 `load(Acquire) == 0` 单指令判零）、`RUNNING = 1`、`POISONED = 2`、`INCOMPLETE = 3` 与 `QUEUED = 4`。初始化结束由 `CompletionGuard::drop` 原子 `swap(..., Release)`，仅在 `QUEUED` 置位时调 `futex_wake_all`，无竞争零系统调用。
+Linux 下 `library/std/src/sys/sync/once/futex.rs` 仅占 4 B `Futex`（macOS 为 `queue.rs` 的 8 B `AtomicPtr` 栈链表），低 3 位编码全量协议：`COMPLETE = 0`（全零加速热路径 `load(Acquire) == 0` 单指令判零）、`RUNNING = 1`、`POISONED = 2`、`INCOMPLETE = 3` 与 `QUEUED = 4`。初始化结束由 `CompletionGuard::drop` 原子 `swap(..., Release)`，仅在 `QUEUED` 置位时调 `futex_wake_all`，无竞争零系统调用。
 
 ![Linux Once 四态 futex 机：OnceLock 重试与 LazyLock 毒化](assets/15-cell-unsafe-cell-interior-mut/fig-05.svg)
 
 共用 `Once` 底座之下，两原语存在两条高危语义分叉：
 
-1. **Panic 毒化语义完全相反**：`OnceLock::initialize` 调 `call_once_force` 忽略毒化，闭包 panic 后细胞保持未初始化，后续线程可换新闭包重试（Nightly `get_or_try_init` 返回 `Err` 亦调 `p.poison()` 回退可重试态） [[10]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sync/once_lock.rs)。`LazyLock::force` 在执行前已通过 `ManuallyDrop::take(&mut data.f)` 移出唯一闭包 `f`，一旦 panic 无闭包可重跑，遂进入永久不可恢复毒化，后续解引用一律 panic [[11]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sync/lazy_lock.rs)。
-2. **重入初始化静默自死锁**：线程 1 在闭包内直接或间接再次访问同一 `OnceLock`/`LazyLock` 时，`sys/sync/once/futex.rs` 见到 `RUNNING (1)` 无法识别调用者即自身，遂置 `QUEUED (4)`（变为 `5`）并进入 `futex_wait` 永久阻塞等待自己唤醒自己 [[12]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sys/sync/once/futex.rs)[[19]](https://rust-lang.github.io/rfcs/2788-standard-lazy-types.html)。
+1. **Panic 毒化语义完全相反**：`OnceLock::initialize` 调 `call_once_force` 忽略毒化，闭包 panic 后细胞保持未初始化，后续线程可换新闭包重试（Nightly `get_or_try_init` 返回 `Err` 亦调 `p.poison()` 回退可重试态）。`LazyLock::force` 在执行前已通过 `ManuallyDrop::take(&mut data.f)` 移出唯一闭包 `f`，一旦 panic 无闭包可重跑，遂进入永久不可恢复毒化，后续解引用一律 panic。
+2. **重入初始化静默自死锁**：线程 1 在闭包内直接或间接再次访问同一 `OnceLock`/`LazyLock` 时，`sys/sync/once/futex.rs` 见到 `RUNNING (1)` 无法识别调用者即自身，遂置 `QUEUED (4)`（变为 `5`）并进入 `futex_wait` 永久阻塞等待自己唤醒自己。
 
 ### 3.3 四原语的体积几何与 `Send`/`Sync` 泛型约束
 
@@ -223,7 +223,7 @@ Linux 下 `library/std/src/sys/sync/once/futex.rs` 仅占 4 B `Futex`（macOS �
 | `LazyLock<String>`（Linux） | 24 B | 32 B | +8 B | 4 B `Once` + 4 B 填充 + 24 B `union`（`Once` 作判别符） |
 | `LazyLock<u64>`（Linux / macOS） | 8 B | 16 B / 16 B | +8 B | 4 B+4 B 填充或 8 B 队列 + 8 B `union` |
 
-约束上，`OnceLock<T>: Sync` 要求 `T: Send + Sync`（线程 B 可写入而线程 A 析构），`LazyLock<T, F>: Sync` 要求 `T: Send + Sync` 且仅需 `F: Send`（源码不产出 `&F`） [[10]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sync/once_lock.rs)[[11]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sync/lazy_lock.rs)。另需防范把 `LazyLock` 错写成 `const`——`const` 每次使用均内联新实例导致闭包反复重跑。
+约束上，`OnceLock<T>: Sync` 要求 `T: Send + Sync`（线程 B 可写入而线程 A 析构），`LazyLock<T, F>: Sync` 要求 `T: Send + Sync` 且仅需 `F: Send`（源码不产出 `&F`）。另需防范把 `LazyLock` 错写成 `const`——`const` 每次使用均内联新实例导致闭包反复重跑。
 
 ![七大内部可变原语横向对照：布局、检查时机与重入后果](assets/15-cell-unsafe-cell-interior-mut/fig-06.svg)
 
@@ -326,18 +326,18 @@ impl<'a, T: ?Sized> TakeCell<'a, T> {
 
 ## 第 6 章 · Runbook：内部可变性排障、静态门禁与压测核查清单
 
-- [ ] **CI 静态拦阻跨 `.await` 持有 `RefCell` 守卫**：异步工程将 `clippy::await_holding_refcell_ref` 设为 `deny`（阈值 = 0），防任务切换引发 `BorrowMutError`。命令：`cargo clippy --all-targets -- -D clippy::await_holding_refcell_ref`。机制：第 2.3 节 [[6]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/cell.rs)。
-- [ ] **拦截依赖树中的 `UnsafeCell` / `once_cell` 历史内存漏洞**：发版门禁拦截 `actix-service < 1.0.6`、`once_cell < 1.0.1` 与任意 `#unsound` 通告（阈值 = 0）。命令：`cargo audit --deny warnings && cargo tree -p once_cell -p actix-service`。事故：`RUSTSEC-2020-0046` [[26]](https://rustsec.org/advisories/RUSTSEC-2020-0046.html)、`RUSTSEC-2019-0017` [[27]](https://rustsec.org/advisories/RUSTSEC-2019-0017.html)。
-- [ ] **清零误写成 `const` 的 `LazyLock` / `OnceLock`**：扫描 `const ... : (LazyLock|OnceLock)`（阈值 = 0），统一改 `static` 防闭包反复重跑。命令：`rg -n "const\s+[A-Z0-9_]+\s*:\s*(std::sync::)?(LazyLock|OnceLock)" src/`。机制：第 3.3 节 [[11]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sync/lazy_lock.rs)。
-- [ ] **取证冷启动 0.0% CPU 挂死的 `LazyLock` / `OnceLock` 重入死锁**：启动 > 10 s 无响应且 CPU < 1.0% 时先采全线程栈再重启；单线程栈同时出现两个 `lazy_lock`/`once_lock` 帧且停在 `futex_wait` 即确诊循环初始化。命令：`gdb -batch -ex "thread apply all bt" -p <PID> | rg -n -C 6 "lazy_lock|once_lock|once::futex"`。推演：第 5.4 节 [[12]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sys/sync/once/futex.rs)。
-- [ ] **用 `debug_refcell` 定位 `BorrowMutError` 的最早未释放借用点**：偶发 `RefCell already borrowed` 难以定位外层借用者时，在预发/单测对 `core` 开 `debug_refcell` 重编，直接打印首次借用文件行号。命令：`RUSTFLAGS="--cfg debug_refcell" cargo +nightly test -Z build-std=core,alloc,std`。事故：Deno `#25515` [[28]](https://github.com/denoland/deno/issues/25515)、Winit `#1476` [[29]](https://github.com/rust-windowing/winit/issues/1476)。
-- [ ] **审计 `borrow_mut()` 作用域绝不跨越外部回调**：审查 `.borrow_mut()` 调用点，守卫作用域建议 ≤ 10 行且在调回调或 trait 分派前显式 `drop(guard)`，入口不确定时换 `try_borrow_mut()`。命令：`rg -n "\.borrow_mut\(\)" src/`。事故：Deno `#25515` [[28]](https://github.com/denoland/deno/issues/25515)、Winit `#1476` [[29]](https://github.com/rust-windowing/winit/issues/1476)。
-- [ ] **审计全部 `UnsafeCell::get()` 与 `&T -> *mut T` 强转**：核查是否包裹 `UnsafeCell`、是否存在双重 `&mut` 别名，缺 `// SAFETY:` 证明阈值 = 0。命令：`rg -n "UnsafeCell|as \*mut" src/`。事故：`RUSTSEC-2020-0046` [[26]](https://rustsec.org/advisories/RUSTSEC-2020-0046.html)。
-- [ ] **CI 运行 Miri + Tree Borrows 校验自定义内部可变结构**：涉及手写 `UnsafeCell`/`MaybeUninit` 封装时跑 Miri，检出任意 aliasing / uninit UB（阈值 = 0）即阻断合入。命令：`MIRIFLAGS="-Zmiri-tree-borrows" cargo +nightly miri test`。机制：第 1.1/2.3 节 [[20]](https://github.com/rust-lang/rust/issues/63787)。
+- [ ] **CI 静态拦阻跨 `.await` 持有 `RefCell` 守卫**：异步工程将 `clippy::await_holding_refcell_ref` 设为 `deny`（阈值 = 0），防任务切换引发 `BorrowMutError`。命令：`cargo clippy --all-targets -- -D clippy::await_holding_refcell_ref`。机制：第 2.3 节。
+- [ ] **拦截依赖树中的 `UnsafeCell` / `once_cell` 历史内存漏洞**：发版门禁拦截 `actix-service < 1.0.6`、`once_cell < 1.0.1` 与任意 `#unsound` 通告（阈值 = 0）。命令：`cargo audit --deny warnings && cargo tree -p once_cell -p actix-service`。事故：第 5.2 节 `RUSTSEC-2020-0046` / `RUSTSEC-2019-0017`。
+- [ ] **清零误写成 `const` 的 `LazyLock` / `OnceLock`**：扫描 `const ... : (LazyLock|OnceLock)`（阈值 = 0），统一改 `static` 防闭包反复重跑。命令：`rg -n "const\s+[A-Z0-9_]+\s*:\s*(std::sync::)?(LazyLock|OnceLock)" src/`。机制：第 3.3 节。
+- [ ] **取证冷启动 0.0% CPU 挂死的 `LazyLock` / `OnceLock` 重入死锁**：启动 > 10 s 无响应且 CPU < 1.0% 时先采全线程栈再重启；单线程栈同时出现两个 `lazy_lock`/`once_lock` 帧且停在 `futex_wait` 即确诊循环初始化。命令：`gdb -batch -ex "thread apply all bt" -p <PID> | rg -n -C 6 "lazy_lock|once_lock|once::futex"`。推演：第 5.4 节。
+- [ ] **用 `debug_refcell` 定位 `BorrowMutError` 的最早未释放借用点**：偶发 `RefCell already borrowed` 难以定位外层借用者时，对 `core` 开 `debug_refcell` 重编，直接打印首次借用文件行号。命令：`RUSTFLAGS="--cfg debug_refcell" cargo +nightly test -Z build-std=core,alloc,std`。事故：第 5.3 节 Deno / Winit。
+- [ ] **审计 `borrow_mut()` 作用域绝不跨越外部回调**：审查 `.borrow_mut()` 调用点，守卫作用域建议 ≤ 10 行且在调回调或 trait 分派前显式 `drop(guard)`，入口不确定时换 `try_borrow_mut()`。命令：`rg -n "\.borrow_mut\(\)" src/`。事故：第 5.3 节。
+- [ ] **审计全部 `UnsafeCell::get()` 与 `&T -> *mut T` 强转**：核查是否包裹 `UnsafeCell`、是否存在双重 `&mut` 别名，缺 `// SAFETY:` 证明阈值 = 0。命令：`rg -n "UnsafeCell|as \*mut" src/`。事故：第 5.2 节 `RUSTSEC-2020-0046`。
+- [ ] **CI 运行 Miri + Tree Borrows 校验自定义内部可变结构**：涉及手写 `UnsafeCell`/`MaybeUninit` 封装时跑 Miri，检出任意 aliasing / uninit UB（阈值 = 0）即阻断合入。命令：`MIRIFLAGS="-Zmiri-tree-borrows" cargo +nightly miri test`。机制：第 1.1/2.3 节。
 - [ ] **核查大规模图与热点结构是否误包 `RefCell<小标量>`**：跑 `-Zprint-type-sizes`，单类型因 `RefCell` 带来额外体积 > 50.0%（如 `RefCell<u8>` +1,500.0%）时换为 `Cell`、`TakeCell` 或 `GhostCell`。命令：`RUSTFLAGS="-Zprint-type-sizes" cargo +nightly build --release 2>&1 | rg -n "RefCell|OnceLock|LazyLock"`。算例：`calc/15.py`。
-- [ ] **治理 `LazyLock` 初始化闭包的不可恢复毒化风险**：初始化涉及网络、磁盘或可失败解析时，将 `LazyLock` 换为 `OnceLock`（支持重试）避免瞬时失败永久毒化全局静态量。命令：`rg -n "LazyLock::new" src/`。机制：第 3.2 节 [[10]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sync/once_lock.rs)[[11]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sync/lazy_lock.rs)。
-- [ ] **以 `Cell::from_mut` / `as_slice_of_cells` 替代切片级 `Vec<RefCell<T>>`**：单线程内交叉修改切片元素时采用 Rust 1.37+ `as_slice_of_cells` 或 Rust 1.91+ `as_array_of_cells` 消除每元素 8 B 计数。命令：`rg -n "Vec<RefCell<|\[RefCell<" src/`。机制：第 2.1 节 [[13]](https://blog.rust-lang.org/2019/08/15/Rust-1.37.0/)[[18]](https://blog.rust-lang.org/2025/10/30/Rust-1.91.0/)。
-- [ ] **监控无 MMU 嵌入式构建的 SRAM 与 panic 代码体积**：对 Cortex-M 等 `no_std` 目标跑 `cargo bloat` 与 `calc/15.py`，状态单元占 SRAM > 5.0% 或拉入 `core::fmt::write` 时将 `RefCell` 迁至 `Cell`/`TakeCell`/`MapCell`。命令：`cargo bloat --release --crates -n 30 && python3 calc/15.py`。案例：Tock OS [[23]](https://tockos.org/papers/)[[24]](https://docs.tockos.org/tock_cells/)。
+- [ ] **治理 `LazyLock` 初始化闭包的不可恢复毒化风险**：初始化涉及网络、磁盘或可失败解析时，将 `LazyLock` 换为 `OnceLock`（支持重试）避免瞬时失败永久毒化全局静态量。命令：`rg -n "LazyLock::new" src/`。机制：第 3.2 节。
+- [ ] **以 `Cell::from_mut` / `as_slice_of_cells` 替代切片级 `Vec<RefCell<T>>`**：单线程内交叉修改切片元素时采用 Rust 1.37+ `as_slice_of_cells` 或 Rust 1.91+ `as_array_of_cells` 消除每元素 8 B 计数。命令：`rg -n "Vec<RefCell<|\[RefCell<" src/`。机制：第 2.1 节。
+- [ ] **监控无 MMU 嵌入式构建的 SRAM 与 panic 代码体积**：对 Cortex-M 等 `no_std` 目标跑 `cargo bloat` 与 `calc/15.py`，状态单元占 SRAM > 5.0% 或拉入 `core::fmt::write` 时将 `RefCell` 迁至 `Cell`/`TakeCell`/`MapCell`。命令：`cargo bloat --release --crates -n 30 && python3 calc/15.py`。案例：第 5.1 节 Tock OS。
 
 ---
 

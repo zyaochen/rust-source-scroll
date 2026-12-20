@@ -45,7 +45,7 @@
   "sticky_notes": [
     {
       "title": "口径速记",
-      "text": "Cargo 默认选最高 SemVer 兼容版本，而非 Go MVS 的最低版本；锁定可复现构建必须提交应用层 Cargo.lock。",
+      "text": "Cargo 默认选最高 SemVer 兼容版本，而非 Go MVS 的最低版本；可复现构建依赖随仓提交应用层 Cargo.lock。",
       "tone": "amber"
     }
   ],

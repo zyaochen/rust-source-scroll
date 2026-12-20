@@ -12,13 +12,13 @@
 
 ## 导读 · 先给结论
 
-- **声明宏在前端执行定点展开，由扁平 NFA 与折半限深兜底**：Rust 1.91.1 的 `MacroExpander::fully_expand_fragment` 将 20 种 `AstFragmentKind`（12 种支持宏展开、8 种仅支持属性标注）与 `Resolver` 交织迭代，默认 `recursion_limit = 128`，触顶建议 256 并按 128 → 64 → … → 0 逐次折半止损 [[4]](https://rustc-dev-guide.rust-lang.org/macro-expansion.html)[[12]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_expand/src/expand.rs)。`macro_parser.rs` 把规则压为 `&[MatcherLoc]`，单条 NFA 线程 `MatcherPos` 静态断言占 16 B，无前瞻且转发非终结符时冻结为不透明 AST [[1]](https://doc.rust-lang.org/reference/macros-by-example.html)[[13]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_expand/src/mbe/macro_parser.rs)。
-- **卫生性依托 4 B `SyntaxContext` 与三档 `Transparency`，`Span` 8 B 压缩省半**：受 Matthew Flatt 等人（2012）标记模型启发，`hygiene.rs` 划分 `Transparent`、`SemiOpaque` 与 `Opaque` 三档 [[5]](https://doi.org/10.1017/S0956796812000093)[[15]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_span/src/hygiene.rs)。`macro_rules!` 与 Rust 1.45 稳定的 `Span::mixed_site()` 属 `SemiOpaque`，默认过程宏属无卫生 `Transparent`（`Span::call_site()`）；`Span` 用 8 B 四态位段压缩 16 B `SpanData`（节省 50.0%），99.9%+ 源码跨度直接内联 [[10]](https://blog.rust-lang.org/2020/07/16/Rust-1.45.0/)[[16]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_span/src/span_encoding.rs)。
-- **过程宏以 `TokenStream` 换取 ABI 稳定，经 40 B C-ABI `Buffer` 跨编译器通信**：RFC 1681（Rust 1.15 `#[derive]`）、RFC 1566（Rust 1.30 属性/函数宏）与 Rust 1.45（全位置函数宏）取代绑定内部 AST 的插件 [[6]](https://rust-lang.github.io/rfcs/1681-macros-1.1.html)[[7]](https://rust-lang.github.io/rfcs/1566-proc-macros.html)[[8]](https://blog.rust-lang.org/2017/02/02/Rust-1.15/)[[9]](https://blog.rust-lang.org/2018/10/25/Rust-1.30.0/)。`proc_macro::bridge` 借 40 B `#[repr(C)] Buffer` 与整型句柄在宿主机动态库和 `rustc` 间 RPC 编解码，`proc-macro2`、`syn`、`quote` 承担解耦、AST 解析与准引用 [[17]](https://github.com/rust-lang/rust/blob/1.91.1/library/proc_macro/src/bridge/mod.rs)[[18]](https://github.com/dtolnay/proc-macro2)[[19]](https://github.com/dtolnay/quote)[[20]](https://github.com/dtolnay/syn)。
-- **过程宏四段成本既卡断冷构建流水线，又在增量重编译放大代码量**：宿主机动态库在 `cargo check` 下仍需全量代码生成，阻断下游并发形成 `syn`/`serde` CPU 空洞 [[24]](https://matklad.github.io/2021/09/04/fast-rust-builds.html)。Nethercote（2025）用 `-Zmacro-stats` 实测双字段 `Point`：`serde::Deserialize` 生成 159 行 / 8,622 B（为 `Serialize` 的 6.9× 行数、8.6× 字节），`#[tracing::instrument]` 联同 20 个辅助宏单函数展开 232 行 / 9,598 B；约 10 万行项目展开后翻 3 倍以上，裁减过程宏后编译降速约 20% [[23]](https://nnethercote.github.io/2025/06/26/how-much-code-does-that-proc-macro-generate.html)。
-- **无沙箱宿主机执行与 IDE 增量需求催生跨进程隔离与供应链审计**：过程宏拥有宿主机编译期全权限（`RUSTSEC-2021-0077`），生成 `unsafe` 的布局假设在 Rust 1.80 引发内存破坏（`RUSTSEC-2024-0346`），`serde_derive` 1.0.172–1.0.183 预编译二进制触发打包与审计回退 [[27]](https://github.com/serde-rs/serde/issues/2538)[[28]](https://github.com/serde-rs/serde/releases/tag/v1.0.184)[[29]](https://rustsec.org/advisories/RUSTSEC-2024-0346.html)[[30]](https://rustsec.org/advisories/RUSTSEC-2021-0077.html)。`rust-analyzer` 以 `salsa` 加独立进程 `proc-macro-srv` 隔离崩溃 [[25]](https://rust-analyzer.github.io/blog/2020/07/20/three-architectures-for-responsive-ide.html)[[26]](https://github.com/rust-lang/rust-analyzer/blob/master/docs/book/src/contributing/architecture.md)。
+- **声明宏在前端执行定点展开，由扁平 NFA 与折半限深兜底**：Rust 1.91.1 的 `MacroExpander::fully_expand_fragment` 将 20 种 `AstFragmentKind`（12 种支持宏展开、8 种仅支持属性标注）与 `Resolver` 交织迭代，默认 `recursion_limit = 128`，触顶建议 256 并按 128 → 64 → … → 0 折半止损 [[4]](https://rustc-dev-guide.rust-lang.org/macro-expansion.html)[[12]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_expand/src/expand.rs)。`macro_parser.rs` 将规则压成 `&[MatcherLoc]`，单条 NFA 线程 `MatcherPos` 固定 16 B，无前瞻且转发非终结符时冻结为不透明 AST [[1]](https://doc.rust-lang.org/reference/macros-by-example.html)[[13]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_expand/src/mbe/macro_parser.rs)。
+- **卫生性依托 4 B `SyntaxContext` 与三档 `Transparency`，`Span` 8 B 压缩省半**：源于 Matthew Flatt 等人（2012）标记模型，`hygiene.rs` 区分 `Transparent`、`SemiOpaque` 与 `Opaque` 三档 [[5]](https://doi.org/10.1017/S0956796812000093)[[15]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_span/src/hygiene.rs)。`macro_rules!` 与 Rust 1.45 `Span::mixed_site()` 属 `SemiOpaque`，默认过程宏属无卫生 `Transparent`（`Span::call_site()`）；`Span` 以 8 B 四态位段压缩 16 B `SpanData`（省 50.0%），99.9%+ 跨度内联 [[10]](https://blog.rust-lang.org/2020/07/16/Rust-1.45.0/)[[16]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_span/src/span_encoding.rs)。
+- **过程宏以 `TokenStream` 换取 ABI 稳定，经 40 B C-ABI `Buffer` 跨编译器通信**：RFC 1681（Rust 1.15 `#[derive]`）、RFC 1566（Rust 1.30 属性/函数宏）与 Rust 1.45（全位置函数宏）取代绑定内部 AST 的插件 [[6]](https://rust-lang.github.io/rfcs/1681-macros-1.1.html)[[7]](https://rust-lang.github.io/rfcs/1566-proc-macros.html)[[8]](https://blog.rust-lang.org/2017/02/02/Rust-1.15/)[[9]](https://blog.rust-lang.org/2018/10/25/Rust-1.30.0/)。`proc_macro::bridge` 经 40 B `#[repr(C)] Buffer` 与整型句柄做 RPC 编解码，`proc-macro2`/`syn`/`quote` 承担解耦、解析与准引用 [[17]](https://github.com/rust-lang/rust/blob/1.91.1/library/proc_macro/src/bridge/mod.rs)[[18]](https://github.com/dtolnay/proc-macro2)[[19]](https://github.com/dtolnay/quote)[[20]](https://github.com/dtolnay/syn)。
+- **过程宏四段成本既阻断冷构建流水线，又在增量重编放大代码量**：宿主机动态库在 `cargo check` 下仍需全量代码生成，阻断下游并发形成 `syn`/`serde` CPU 空洞 [[24]](https://matklad.github.io/2021/09/04/fast-rust-builds.html)。Nethercote（2025）用 `-Zmacro-stats` 实测双字段 `Point`：`serde::Deserialize` 产 159 行 / 8,622 B（为 `Serialize` 6.9× 行数、8.6× 字节），`#[tracing::instrument]` 联同 20 个辅助宏单函数展开 232 行 / 9,598 B；约 10 万行项目展开后翻 3 倍以上，裁减后编译降约 20% [[23]](https://nnethercote.github.io/2025/06/26/how-much-code-does-that-proc-macro-generate.html)。
+- **无沙箱宿主机执行与 IDE 增量需求催生跨进程隔离与供应链审计**：过程宏拥宿主机全权限（`RUSTSEC-2021-0077`），生成 `unsafe` 的布局假设在 Rust 1.80 引爆内存破坏（`RUSTSEC-2024-0346`），`serde_derive` 1.0.172–1.0.183 预编译二进制触发回退 [[27]](https://github.com/serde-rs/serde/issues/2538)[[28]](https://github.com/serde-rs/serde/releases/tag/v1.0.184)[[29]](https://rustsec.org/advisories/RUSTSEC-2024-0346.html)[[30]](https://rustsec.org/advisories/RUSTSEC-2021-0077.html)。`rust-analyzer` 以 `salsa` 加 `proc-macro-srv` 独立子进程隔离崩溃 [[25]](https://rust-analyzer.github.io/blog/2020/07/20/three-architectures-for-responsive-ide.html)[[26]](https://github.com/rust-lang/rust-analyzer/blob/master/docs/book/src/contributing/architecture.md)。
 
-沿着「结构、时序、成本、演进」四维，本篇落在编译前端与语法扩展层：剖析 `AstFragment`、`MatcherLoc`、`SyntaxContext`、`Span` 与 `proc_macro::bridge` 布局和时序，以 `calc/22.py` 复算位段、递归折半、TT Muncher 二次方放大、百结构体膨胀与冷热模型，并串联 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[3]](https://github.com/sunface/rust-course) 与 Rust Reference [[1]](https://doc.rust-lang.org/reference/macros-by-example.html)[[2]](https://doc.rust-lang.org/reference/procedural-macros.html)，细节均以 Rust 1.91.1 源码核实）。边界：Edition 归 [RS-04](./04-edition-2015-2018-2021-2024.md)，单态化归 [RS-08](./08-generics-monomorphization.md)，MIR/借用检查归 [RS-20](./20-mir-borrow-checker.md)，Cargo 与 `build.rs` 归 [RS-21](./21-cargo-crates-mvs.md)；Go 对照见 [GS-01](https://zyaochen.github.io/go-source-scroll/01-compile-frontend/)、[GS-04](https://zyaochen.github.io/go-source-scroll/04-directives-codegen/)，供应链与 CI 归 [SRE-Security 16](https://zyaochen.github.io/sre-security/16-supply-chain-slsa-sigstore/)、[SRE-Platform 05](https://zyaochen.github.io/sre-platform/05-cicd-pipeline-resilience/)。
+沿着「结构、时序、成本、演进」四维，本篇落在编译前端与语法扩展层：解剖上述数据结构与展开时序，以 `calc/22.py` 复算位段、折半限深、TT Muncher 二次方放大、百结构体膨胀与冷热模型，串联 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[3]](https://github.com/sunface/rust-course) 与 Rust Reference [[2]](https://doc.rust-lang.org/reference/procedural-macros.html)，细节均以 Rust 1.91.1 源码核实）。边界：Edition 归 [RS-04](./04-edition-2015-2018-2021-2024.md)，单态化归 [RS-08](./08-generics-monomorphization.md)，MIR/borrowck 归 [RS-20](./20-mir-borrow-checker.md)，Cargo 与 `build.rs` 归 [RS-21](./21-cargo-crates-mvs.md)；Go 对照见 [GS-01](https://zyaochen.github.io/go-source-scroll/01-compile-frontend/)、[GS-04](https://zyaochen.github.io/go-source-scroll/04-directives-codegen/)，供应链与 CI 归 [SRE-Security 16](https://zyaochen.github.io/sre-security/16-supply-chain-slsa-sigstore/)、[SRE-Platform 05](https://zyaochen.github.io/sre-platform/05-cicd-pipeline-resilience/)。
 
 ![Rust 宏系统十年演进：从文本规则到令牌流过程宏](assets/22-macros-decl-proc/fig-01.svg)
 
@@ -35,16 +35,16 @@
 
 ## 第 1 章 · 展开管线与 `macro_rules!` 匹配器：`AstFragment`、NFA 状态机与双作用域
 
-Rust 宏嵌在词法解析之后、HIR 降级之前：每次展开产出的令牌流都立刻交由 Rust 解析器按调用槽位检验为合法 AST 片段，并在同一循环中与名称解析器交替驱动 [[4]](https://rustc-dev-guide.rust-lang.org/macro-expansion.html)。
+Rust 宏嵌在词法解析之后、HIR 降级之前：每次展开产出的令牌流都立刻交由 Rust 解析器按调用槽位检验为合法 AST 片段，并在同一循环中与名称解析器交替驱动。
 
 ### 1.1 定点展开管线、`AstFragmentKind` 分界与递归折半护栏
 
-在 Rust 1.91.1 的 `compiler/rustc_expand/src/expand.rs` 中，`MacroExpander::expand_crate` 经 `fully_expand_fragment` 对整个 crate 执行定点循环 [[12]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_expand/src/expand.rs)：
+在 Rust 1.91.1 的 `compiler/rustc_expand/src/expand.rs` 中，`MacroExpander::expand_crate` 经 `fully_expand_fragment` 对整个 crate 执行定点循环：
 
 1. **占位收集**：`collect_invocations` 遍历当前 `AstFragment`，把 `Bang`（`foo!()`）、`Attr`（`#[attr]`）、`Derive`（`#[derive(...)]`）和 `GlobDelegation` 四类 `Invocation` 抽入栈中，在原 AST 填入带专用 `NodeId` 的占位节点。
-2. **解析与重试**：调用 `resolve_imports()` 推进模块导入后，由 `Resolver::resolve_macro_invocation` 查找目标 `SyntaxExtension`。若依赖前序宏尚未展开，返回 `Err(Indeterminate)` 并暂存进 `undetermined_invocations` 待下轮重试。
-3. **派生优先与递归入栈**：命中扩展后执行 `expand_invoc`；若该节点挂有 `#[derive(...)]`，先展开派生再处理产物中收集到的嵌套宏，展开片段按深度归入 `expanded_fragments[depth - 1]`。
-4. **零进展恢复与倒序回填**：若整轮 `progress == false`，开启 `force = true` 报告未解析错误并填入 `DummyResult`（如 `ExprKind::Err`）继续诊断；队列清空后由 `PlaceholderExpander` 按深度倒序将展开片段回填回原 AST。
+2. **解析与重试**：推进 `resolve_imports()` 后由 `Resolver::resolve_macro_invocation` 查找 `SyntaxExtension`；依赖前序宏尚未展开时返回 `Err(Indeterminate)` 暂存重试。
+3. **派生优先与递归入栈**：命中扩展后执行 `expand_invoc`；挂载 `#[derive(...)]` 时先展开派生再处理产物中的嵌套宏，展开片段按深度归入 `expanded_fragments[depth - 1]`。
+4. **零进展恢复与倒序回填**：整轮 `progress == false` 时切换 `force = true` 报错并填入 `DummyResult`（如 `ExprKind::Err`）继续诊断；队列清空后由 `PlaceholderExpander` 按深度倒序回填回原 AST。
 
 ![rustc 定点宏展开：占位收集、解析重试与折半止损](assets/22-macros-decl-proc/fig-02.svg)
 
@@ -78,22 +78,22 @@ if !recursion_limit.value_within_limit(self.cx.current_expansion.depth) {
 
 ### 1.2 `macro_rules!` 扁平 NFA 匹配器、16 B 游标与不透明转发
 
-Rust 1.91.1 的 `compiler/rustc_expand/src/mbe/macro_parser.rs` 文件头明确说明：`macro_rules!` 匹配器采用限定在有限自动机范围内的 NFA（而非 Earley 解析器），仅在命中 `$e:expr` 等具名非终结符时回调主 Rust 解析器 [[13]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_expand/src/mbe/macro_parser.rs)。
+Rust 1.91.1 的 `compiler/rustc_expand/src/mbe/macro_parser.rs` 文件头明确说明：`macro_rules!` 采用限定在有限自动机范围内的 NFA（而非 Earley 解析器），仅在命中 `$e:expr` 等具名非终结符时回调主解析器。
 
-定义编译阶段，`compute_locs` 把嵌套规则展平为连续数组 `Vec<MatcherLoc>`：定界符拆成显式开闭令牌，重复序列 `$(...)*` 首部写 `Sequence { idx_first_after, ... }`，尾部写 `SequenceSep` 与回跳下标 `idx_first`，末尾放 `Eof`。匹配推进仅维护 `cur_mps`（epsilon 转移）、`eof_mps`（结束态）、`bb_mps`（等待主解析器的非终结符线程）与 `next_mps`（字面令牌线程）。为压低 Kleene 分叉克隆开销，单条线程 `MatcherPos` 被静态断言锁死在 16 B（`static_assert_size!(MatcherPos, 16)`）：8 B 下标 `idx: usize` 加 8 B `matches: Rc<Vec<NamedMatch>>`，试探分支零拷贝共享 `Rc`，写入时经 `Rc::make_mut` 写时复制。
+定义编译阶段，`compute_locs` 把嵌套规则展平为 `Vec<MatcherLoc>`：定界符拆成显式开闭令牌，重复序列 `$(...)*` 首部写 `Sequence { idx_first_after, ... }`，尾部写 `SequenceSep` 与回跳下标 `idx_first`，末尾放 `Eof`。匹配推进维护 `cur_mps`（epsilon 转移）、`eof_mps`（结束态）、`bb_mps`（黑盒非终结符线程）与 `next_mps`（字面令牌线程）。单条线程 `MatcherPos` 被静态断言锁死在 16 B（`static_assert_size!(MatcherPos, 16)`）：8 B 下标 `idx: usize` 加 8 B `matches: Rc<Vec<NamedMatch>>`，试探分支零拷贝共享 `Rc`，写入时经 `Rc::make_mut` 写时复制。
 
 ![macro_rules! 扁平 NFA 与 16 B 游标](assets/22-macros-decl-proc/fig-03.svg)
 
-这套 NFA 带来两条常见边界 [[1]](https://doc.rust-lang.org/reference/macros-by-example.html)：
+这套 NFA 带来两条常见边界：
 
-- **零前瞻与本地歧义**：引擎逐令牌推进且不前瞻。规则 `($($i:ident)* $j:ident)` 遇到输入 `error` 时，`bb_mps` 同时存在两条非终结符线程，即便下一个令牌就是 `)`，编译器仍报 `local ambiguity`。同时每种非终结符后继令牌（FOLLOW 集合）受静态限制（如 `$e:expr` 仅允许后接 `=>`、`,`、`;`），防止未来语言语法演进破坏既有宏。
-- **不透明 AST 片段转发**：上游用 `$e:expr` 捕获 `3` 并转发给 `bar!($e)` 时，`3` 已被折叠为不透明 `NtExpr` 节点，下游字面模式 `(3)` 无法再拆开匹配。15 种片段指示符中仅 `ident`、`lifetime` 与 `tt` 在转发后保留原始令牌形态，可被下游字面规则二次解构。
+- **零前瞻与本地歧义**：引擎逐令牌推进且不前瞻。规则 `($($i:ident)* $j:ident)` 遇到输入 `error` 时，`bb_mps` 同时停着两条非终结符线程，即便下个令牌就是 `)` 仍报 `local ambiguity`。同时每种非终结符后继令牌（FOLLOW 集）受静态封禁（如 `$e:expr` 仅允许后接 `=>`、`,`、`;`）。
+- **不透明 AST 片段转发**：上游用 `$e:expr` 捕获 `3` 并转发给 `bar!($e)` 时，`3` 已折叠为不透明 `NtExpr` 节点，下游字面模式 `(3)` 无法再匹配。15 种片段指示符中仅 `ident`、`lifetime` 与 `tt` 在转发后保留原始令牌形态。
 
 ### 1.3 15 种片段指示符的 Edition 演进与双作用域
 
-声明宏共支持 15 种片段指示符：`block`、`expr`、`expr_2021`、`ident`、`item`、`lifetime`、`literal`、`meta`、`pat`、`pat_param`、`path`、`stmt`、`tt`、`ty`、`vis` [[1]](https://doc.rust-lang.org/reference/macros-by-example.html)。兼容性按定义所在 crate 的 Edition 判定：Edition 2021 让 `$p:pat` 匹配顶层或模式 `A | B` 并增设 `pat_param` 保留旧行为；Edition 2024 将 Rust 1.59 的 `_` 赋值与 Rust 1.79 的 `const { ... }` 块纳入 `$e:expr`，同时提供 `$e:expr_2021` 避免抢占既有 `(const $e:expr)` 规则 [[11]](https://doc.rust-lang.org/edition-guide/rust-2024/macro-fragment-specifiers.html)。
+声明宏共支持 15 种片段指示符：`block`、`expr`、`expr_2021`、`ident`、`item`、`lifetime`、`literal`、`meta`、`pat`、`pat_param`、`path`、`stmt`、`tt`、`ty`、`vis`。兼容性按宏定义所在 crate 的 Edition 判定：Edition 2021 让 `$p:pat` 匹配顶层或模式 `A | B` 并增设 `pat_param`；Edition 2024 将 Rust 1.59 `_` 赋值与 Rust 1.79 `const { ... }` 块纳入 `$e:expr`，同时提供 `$e:expr_2021` 避免抢占既有 `(const $e:expr)` 规则 [[11]](https://doc.rust-lang.org/edition-guide/rust-2024/macro-fragment-specifiers.html)。
 
-名称查找在 `compiler/rustc_resolve/src/macros.rs` 中保留文本与路径双作用域：无限定调用先按源码先后沿 `MacroRulesScope` 回溯，未命中再查模块路径；限定路径调用直接走路径作用域 [[14]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_resolve/src/macros.rs)。解析器用 `&'ra Cell<MacroRulesScope<'ra>>` 在宏调用展开完毕后就地覆写 `Invocation(invoc_id)` 节点，避免模块内大量派生与宏调用把作用域链拖成线性增长瓶颈。自 Rust 1.30 起，跨 crate 宏经 `#[macro_export]` 与 `use` 导入，辅以 `$crate::` 取代早年全局 `#[macro_use]` [[9]](https://blog.rust-lang.org/2018/10/25/Rust-1.30.0/)。
+名称查找在 `compiler/rustc_resolve/src/macros.rs` 中保留文本与路径双作用域：无限定调用先沿源码顺序回溯 `MacroRulesScope`，未命中再查模块路径；限定路径调用直接走路径作用域 [[14]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_resolve/src/macros.rs)。解析器用 `&'ra Cell<MacroRulesScope<'ra>>` 在宏展开完毕后就地覆写 `Invocation(invoc_id)`，避免作用域链线性膨胀。自 Rust 1.30 起，跨 crate 宏经 `#[macro_export]` 与 `use` 导入并辅以 `$crate::` 取代全局 `#[macro_use]`。
 
 ---
 
@@ -103,7 +103,7 @@ Rust 1.91.1 的 `compiler/rustc_expand/src/mbe/macro_parser.rs` 文件头明确�
 
 ### 2.1 标记链模型、`SyntaxContext(u32)` 与 `!Ord` 增量约束
 
-`compiler/rustc_span/src/hygiene.rs` 借鉴 Matthew Flatt 等人（2012）发表于 JFP 的标记集合模型 [[5]](https://doi.org/10.1017/S0956796812000093)[[15]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_span/src/hygiene.rs)，把展开链压缩为 4 B 句柄 `SyntaxContext(u32)`，指向全局 TLS 表 `HygieneData` 中的 `SyntaxContextData`：
+`compiler/rustc_span/src/hygiene.rs` 借鉴 Matthew Flatt 等人（2012）标记集合模型，把展开链压缩为 4 B 句柄 `SyntaxContext(u32)`，指向全局 TLS 表 `HygieneData` 中的 `SyntaxContextData`：
 
 ```rust
 // compiler/rustc_span/src/hygiene.rs (Rust 1.91.1 第 51-78 行节选)
@@ -126,19 +126,19 @@ struct SyntaxContextData {
 
 ### 2.2 `Transparency` 三档透明度与过程宏防御写法
 
-`hygiene.rs` 的 `Transparency` 三档划定标识符解析落点 [[15]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_span/src/hygiene.rs)：
+`hygiene.rs` 的 `Transparency` 三档划定标识符解析落点：
 
-- **`Transparent`（调用点解析）**：全部标识符在宏调用处解析。Rust 1.29 稳定的 `proc_macro::Span::call_site()` 即属此档，默认过程宏无卫生性，易与调用方同名绑定冲突。
-- **`SemiOpaque`（混合卫生）**：`macro_rules!` 与 Rust 1.45 稳定的 `Span::mixed_site()` 落于此档 [[10]](https://blog.rust-lang.org/2020/07/16/Rust-1.45.0/)。局部变量、循环标签与 `$crate` 按定义点解析（内部临时变量绝不撞上调用方同名变量），函数、类型、模块、字段与方法仍按调用点解析。
-- **`Opaque`（定义点解析）**：全部标识符按定义点解析，对应 Nightly `decl_macro`（Macros 2.0 `macro` 关键字）与 `Span::def_site()`（`#54724`）。
+- **`Transparent`（调用点解析）**：全部标识符在宏调用处解析。Rust 1.29 `Span::call_site()` 属此档，默认过程宏无卫生性。
+- **`SemiOpaque`（混合卫生）**：`macro_rules!` 与 Rust 1.45 `Span::mixed_site()` 属此档。局部变量、循环标签与 `$crate` 按定义点解析，函数、类型、模块、字段与方法仍按调用点解析。
+- **`Opaque`（定义点解析）**：全部标识符按定义点解析，对应 Nightly `decl_macro` 与 `Span::def_site()`（`#54724`）。
 
 ![三档卫生性解析域：变量与项在定义处或调用处分流](assets/22-macros-decl-proc/fig-04.svg)
 
-跨 crate 分发宏代码的三条卫生防线 [[2]](https://doc.rust-lang.org/reference/procedural-macros.html)：标准库类型一律写绝对路径（`::core::result::Result` 而非 `Result`，防调用方自定义别名遮蔽）；Trait 调用写成完全限定形式（`::core::fmt::Display::fmt(val, f)`）；过程宏局部绑定选用 `Span::mixed_site()` 并把辅助 `use` 封进匿名 `const _: () = { ... };` 块。
+跨 crate 分发宏代码的三条卫生防线：标准库类型一律写绝对路径（`::core::result::Result` 防同名遮蔽）；Trait 方法写成完全限定形式（`::core::fmt::Display::fmt(val, f)`）；过程宏局部绑定选用 `Span::mixed_site()` 并将辅助 `use` 封进 `const _: () = { ... };`。
 
 ### 2.3 `Span` 8 B 四态压缩编码与 16 B `SpanData` 算术
 
-编译器 AST/HIR/MIR 节点普遍携带位置跨度。Rust 1.91.1 的 `compiler/rustc_span/src/span_encoding.rs` 把 16 B `SpanData`（4 B `lo` + 4 B `hi` + 4 B `ctxt` + 4 B `parent`）压成 8 B `Span`（`u32 lo_or_index` + `u16 len_with_tag_or_marker` + `u16 ctxt_or_parent_or_marker`），节省 50.0% 内存（`calc/22.py`），并分四种位段形态 [[16]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_span/src/span_encoding.rs)：
+Rust 1.91.1 的 `compiler/rustc_span/src/span_encoding.rs` 把 16 B `SpanData`（4 B `lo` + 4 B `hi` + 4 B `ctxt` + 4 B `parent`）压成 8 B `Span`（`u32 lo_or_index` + `u16 len_with_tag_or_marker` + `u16 ctxt_or_parent_or_marker`），节省 50.0% 内存（`calc/22.py`）：
 
 | 编码形态 | `lo_or_index` (32b) | `len_with_tag` (16b) | `ctxt_or_parent` (16b) | 命中域与查表开销 |
 |---|---|---|---|---|
@@ -155,11 +155,11 @@ struct SyntaxContextData {
 
 ## 第 3 章 · 过程宏运行时桥接：`proc_macro` C-ABI 桥与 `proc-macro2`/`quote`/`syn` 实战
 
-过程宏是运行在编译期的普通 Rust 函数，统一收口为 `TokenStream -> TokenStream` [[2]](https://doc.rust-lang.org/reference/procedural-macros.html)。
+过程宏是运行在编译期的普通 Rust 函数，统一收口为 `TokenStream -> TokenStream`。
 
 ### 3.1 `proc_macro` 独立编译与 40 B C-ABI `Buffer` RPC 桥
 
-声明 `[lib] proc-macro = true` 后，Cargo 按宿主机架构编译共享动态库（`.so`/`.dylib`/`.dll`），由 `rustc` 在宏展开期经 `dlopen` 载入执行。为屏蔽编译动态库与加载它的 `rustc` 之间潜在的 Rust ABI 差异（如编译器自举 `stage0`/`stage1` 互调），`library/proc_macro/src/bridge/mod.rs`（Rust 1.91.1）在核心模块加 `#![deny(unsafe_code)]`/`#![forbid(unsafe_code)]` 并构建了 C-ABI RPC 桥 [[17]](https://github.com/rust-lang/rust/blob/1.91.1/library/proc_macro/src/bridge/mod.rs)：
+声明 `[lib] proc-macro = true` 后，Cargo 按宿主机架构编译共享动态库（`.so`/`.dylib`/`.dll`），由 `rustc` 在宏展开期经 `dlopen` 载入执行。为屏蔽编译动态库与加载它的 `rustc` 之间潜在的 Rust ABI 差异（如编译器自举 `stage0`/`stage1` 互调），`library/proc_macro/src/bridge/mod.rs`（Rust 1.91.1）在核心模块加 `#![deny(unsafe_code)]`/`#![forbid(unsafe_code)]` 并构建了 C-ABI RPC 桥：
 
 - **40 B `#[repr(C)] Buffer`**：位于 `bridge/buffer.rs`，含 5 个 64 位字段（`data`、`len`、`capacity`、`reserve: extern "C" fn`、`drop: extern "C" fn`，`calc/22.py` 核对严格 40 B），确保谁分配就由谁的分配器扩容释放。
 - **两类整型句柄与 `with_api!` 编解码**：`TokenStream`/`FreeFunctions` 归 `'owned` 句柄，`Span`/`Symbol` 归 `'interned` 句柄。客户端仅持整型 ID，调用 `into_trees`/`Span::join` 时经 `BridgeConfig` 的 C 闭包 `dispatch` 序列化发回 `proc_macro_server.rs` 同步取回结果。
@@ -369,18 +369,18 @@ $$
 
 ## 第 6 章 · Runbook：宏展开审计、编译关键路径排查与安全门禁
 
-- [ ] **用 `cargo build --timings` 定位过程宏串行空洞**：CI 冷构建超基线 > 20% 或出现 > 3 s CPU 低谷时出甘特图；若过程宏动态库位于关键路径前段且占比 > 15%，先查特性统一与冗余派生。命令：`cargo clean && cargo build --timings`。机制：第 4.1 节 [[24]](https://matklad.github.io/2021/09/04/fast-rust-builds.html)。
-- [ ] **审计 `syn/full` 是否经 Feature Unification 传染全工作区**：新增依赖前核对 `syn` 特性树，主链路仅需 `derive` 却出现 `full`（非预期阈值 = 0）即隔离源 crate。命令：`cargo tree -e features -i syn`。机制：第 3.2 / 4.1 节 [[20]](https://github.com/dtolnay/syn)。
-- [ ] **用 `-Zmacro-stats` 量化单宏展开代码占比**：增量编译变慢时采集展开统计，单宏贡献 > 20% 展开行数或单次 > 150 行且复用 > 50 次时评估瘦身或替换。命令：`RUSTFLAGS="-Zmacro-stats" cargo +nightly build 2>&1 | rg -A 30 "MACRO EXPANSION STATS"`。机制：第 4.1 节 [[23]](https://nnethercote.github.io/2025/06/26/how-much-code-does-that-proc-macro-generate.html)。
-- [ ] **核查宏展开后的 `unsafe` 与 `#[repr(packed)]` 布局**：涉及 `unsafe` 生成的派生宏合入前导出展开源码，确认裸 `#[repr(packed)]` 与未限定 `Result`/`Option` 数量为 0。命令：`cargo expand --lib <mod> | rg -n "unsafe|repr\(packed\)|\bResult\b"`。事故：`zerovec-derive` [[29]](https://rustsec.org/advisories/RUSTSEC-2024-0346.html)。
-- [ ] **建立过程宏供应链与预编译拦截门禁**：CI 跑 `cargo audit` 与 `cargo deny`，拦截 `RUSTSEC-2024-0346`/`RUSTSEC-2021-0077` 及 `serde_derive` `1.0.172–1.0.183`（违规阈值 = 0），并清点全部 `proc-macro` 包清单做代码审查。命令：`cargo audit --deny warnings && cargo deny check advisories bans`。事故：`serde#2538` [[27]](https://github.com/serde-rs/serde/issues/2538)、`better-macro` [[30]](https://rustsec.org/advisories/RUSTSEC-2021-0077.html)。
-- [ ] **排查 `recursion_limit` 放大与 TT Muncher 退化**：出现 `#![recursion_limit]` > 256 或 `expand_crate` 耗时 > 500 ms 时，消除 `k = 1` 递归剥离改用 `$(...)*` 或 `k = 8` 批量臂。命令：`rg -n "recursion_limit" src/ && cargo +nightly rustc -- -Ztime-passes 2>&1 | rg "expand_crate"`。机制：第 1.1 / 4.2 节 [[12]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_expand/src/expand.rs)。
-- [ ] **升级 Edition 2024 前清查 `$x:expr` 与 `$p:pat` 规则**：扫描所有 `macro_rules!` 片段，若与 `const`/`_` 分支并列（潜在冲突阈值 = 0），改用 `$x:expr_2021` 或调整臂序。命令：`rg -n '\$[a-zA-Z0-9_]+:(expr|pat)\b' src/ && cargo fix --edition`。机制：第 1.3 节 [[11]](https://doc.rust-lang.org/edition-guide/rust-2024/macro-fragment-specifiers.html)。
-- [ ] **核查过程宏绝对路径与同名遮蔽单测**：审查 `quote!` 模板全部标准库引用是否以 `::core::`/`::std::` 开头、局部绑定是否用 `Span::mixed_site()` 或匿名 `const _: ()`，同名遮蔽单测通过率需达 100%。命令：`rg -n "quote!\s*\{" crates/*-derive/src/`。机制：第 2.2 / 3.3 节 [[2]](https://doc.rust-lang.org/reference/procedural-macros.html)。
-- [ ] **为自研过程宏补齐 `proc-macro2` 单测与 `trybuild` UI 测**：展开核心抽为 `proc_macro2::TokenStream` 纯函数，非法输入统一返回 `syn::Error::new_spanned`（裸 `unwrap`/`expect` 阈值 = 0）。命令：`cargo test -p <my-macro-crate>`。机制：第 3.2 / 3.3 节 [[18]](https://github.com/dtolnay/proc-macro2)[[21]](https://github.com/dtolnay/proc-macro-workshop)。
-- [ ] **在 `rustc +beta` 与 Miri 下回归生成 `unsafe` 的宏**：夜间 CI 对展开含 `unsafe` 的宏跑 beta 通道与 Miri，检出任意 UB 或布局错位（阈值 = 0）即阻断合入。命令：`cargo +beta test && cargo +nightly miri test`。事故：`zerovec-derive` [[29]](https://rustsec.org/advisories/RUSTSEC-2024-0346.html)。
-- [ ] **排查 `rust-analyzer` 宏未展开与 `proc-macro-srv` 错配**：IDE 报 `proc macro not expanded` 时核对工具链组件一致性、确认已跑 `cargo check` 构建宏动态库并排除隐式外部状态。命令：`rustup component list --installed | rg rust-analyzer && cargo check --all-targets`。事故：第 5.3 节 [[26]](https://github.com/rust-lang/rust-analyzer/blob/master/docs/book/src/contributing/architecture.md)。
-- [ ] **本地复算本篇位段、TT Muncher 与膨胀阈值**：评审新增宏或评估重构收益前，运行复算脚本核对 128 折半阶梯、TT Muncher 倍数与百结构体规模。命令：`python3 calc/22.py`。
+- [ ] **用 `cargo build --timings` 定位过程宏串行空洞**：冷构建超基线 > 20% 或出现 > 3 s CPU 低谷时出甘特图；过程宏动态库位于关键路径前段且占比 > 15% 时查特性统一与冗余派生。命令：`cargo clean && cargo build --timings`（第 4.1 节）。
+- [ ] **审计 `syn/full` 是否传染全工作区**：新增依赖前核对 `syn` 特性树，主链路仅需 `derive` 却出现 `full`（非预期阈值 = 0）即隔离源 crate。命令：`cargo tree -e features -i syn`（第 3.2 / 4.1 节）。
+- [ ] **用 `-Zmacro-stats` 量化单宏展开代码占比**：增量编译变慢时采集展开统计，单宏占 > 20% 展开行数或单次 > 150 行且复用 > 50 次时评估替换。命令：`RUSTFLAGS="-Zmacro-stats" cargo +nightly build 2>&1 | rg -A 30 "MACRO EXPANSION STATS"`（第 4.1 节）。
+- [ ] **核查宏展开后的 `unsafe` 与 `#[repr(packed)]`**：涉及 `unsafe` 生成的宏合入前导出展开源码，确认裸 `#[repr(packed)]` 与未限定 `Result`/`Option` 数量为 0。命令：`cargo expand --lib <mod> | rg -n "unsafe|repr\(packed\)|\bResult\b"`（`zerovec-derive` 事故）。
+- [ ] **建立过程宏供应链与预编译拦截门禁**：CI 跑 `cargo audit` 与 `cargo deny`，拦截 `RUSTSEC-2024-0346`/`RUSTSEC-2021-0077` 及 `serde_derive` `1.0.172–1.0.183`（违规阈值 = 0），并人工审查全部 `proc-macro` 包。命令：`cargo audit --deny warnings && cargo deny check advisories bans`（第 5.1 / 5.2 节）。
+- [ ] **排查 `recursion_limit` 放大与 TT Muncher 退化**：`#![recursion_limit]` > 256 或 `expand_crate` 耗时 > 500 ms 时，消除 `k = 1` 递归剥离改用 `$(...)*` 或 `k = 8` 批量臂。命令：`rg -n "recursion_limit" src/ && cargo +nightly rustc -- -Ztime-passes 2>&1 | rg "expand_crate"`（第 1.1 / 4.2 节）。
+- [ ] **升级 Edition 2024 前清查 `$x:expr` 与 `$p:pat`**：扫描 `macro_rules!` 片段，若与 `const`/`_` 并列（潜在冲突阈值 = 0），改 `$x:expr_2021` 或调臂序。命令：`rg -n '\$[a-zA-Z0-9_]+:(expr|pat)\b' src/ && cargo fix --edition`（第 1.3 节）。
+- [ ] **核查过程宏绝对路径与同名遮蔽单测**：确认 `quote!` 内标准库路径全以 `::core::`/`::std::` 开头、局部绑定用 `Span::mixed_site()` 或 `const _: ()`，遮蔽单测通过率 100%。命令：`rg -n "quote!\s*\{" crates/*-derive/src/`（第 2.2 / 3.3 节）。
+- [ ] **为自研过程宏补齐 `proc-macro2` 单测与 `trybuild` UI 测**：核心逻辑抽为 `proc_macro2::TokenStream` 纯函数，非法输入返 `syn::Error::new_spanned`（裸 `unwrap`/`expect` 阈值 = 0）。命令：`cargo test -p <my-macro-crate>`（第 3.2 / 3.3 节）。
+- [ ] **在 `rustc +beta` 与 Miri 下回归生成 `unsafe` 的宏**：夜间 CI 跑 beta 通道与 Miri，检出任意 UB 或布局错位（阈值 = 0）即阻断合入。命令：`cargo +beta test && cargo +nightly miri test`（`zerovec-derive` 事故）。
+- [ ] **排查 `rust-analyzer` 宏未展开与 `proc-macro-srv` 错配**：报 `proc macro not expanded` 时核对工具链组件一致性、先跑 `cargo check` 构建动态库并排除隐式外部状态。命令：`rustup component list --installed | rg rust-analyzer && cargo check --all-targets`（第 5.3 节）。
+- [ ] **本地复算本篇位段、TT Muncher 与膨胀阈值**：评审新增宏前核对 128 折半阶梯、TT Muncher 倍数与百结构体规模。命令：`python3 calc/22.py`。
 
 ---
 

@@ -336,14 +336,14 @@ struct Event<'a> {
 
 - **8 B 线程安全快照**：后台存盘或语法高亮只需 `rope.clone()`（复制 1 个 8 B 根 `Arc` + 1 次原子加 1，拷贝 0 B 文本）；
 - **路径级写时复制与无锁原地写切换**：快照存活期间键入字符时，`Arc::make_mut` 沿根到叶仅复制受影响祖先路径节点；快照释放后 `strong` 回落 1，自动切回零分配原地修改。按 `calc/18.py` 算例，16 MiB 文档（16,384 个约 1 KiB 叶块、分支因子 $`B = 8`$）根到叶仅 6 层，拍出快照后单次编辑仅复制 6 个节点约 6.0 KiB，与旧快照共享 99.96% 内存。
-- **跨篇注记**：Discord Read States 迁 Rust 博客明确记录了把 `HashMap` 换 `BTreeMap`、换指标库及「减少内存拷贝次数（reducing the number of memory copies）」三项优化 [[27]](https://discord.com/blog/why-discord-is-switching-from-go-to-rust)（原文未具名写 `Cow<str>`，完整迁移复盘归 [RS-17](./17-allocator-global-alloc.md)）。
+- **跨篇注记**：Discord Read States 迁 Rust 博客记录了 `HashMap` 换 `BTreeMap`、换指标库及「减少内存拷贝次数」三项优化 [[27]](https://discord.com/blog/why-discord-is-switching-from-go-to-rust)（未具名写 `Cow<str>`，完整迁移复盘归 [RS-17](./17-allocator-global-alloc.md)）。
 
 ### 5.5 【示意】僵尸 `Weak` 扣留 64 KiB 载荷与 `serde` 漏标 `#[serde(borrow)]` 推演
 
 以下为按机制构造的示意场景，数字为算例（全部由 `calc/18.py` 复算得出）。
 
-- **场景 A（僵尸 `Weak` 慢性 OOM）**：媒体网关用 `HashMap<u64, Weak<FrameBuf>>` 索引内联 `[u8; 65536]` 帧缓冲的会话对象，仅查询命中失效时惰性清理。6 小时后未再回查的冷会话堆积 50,000 个僵尸 `Weak`：每项 `ArcInner<FrameBuf>` 锁死 65,552 B，累计滞留 3,125.8 MiB 击穿 2 GiB 容器限额被内核 OOM Killer 强杀。改为 `Box<[u8]>` 拆箱后同等 50,000 僵尸仅留 1.53 MiB（降 2,048.5×），配定时 `retain` 彻底收口。
-- **场景 B（`serde` 漏写 `#[serde(borrow)]`）**：100,000 req/s JSON 网关每请求含 8 个平均 48 B 字符串字段（800,000 字段/s），仅 2.0% 含转义字符。结构体写 `Cow<'a, str>` 却漏标 `#[serde(borrow)]`，每秒全量分配 800,000 次（36.6 MiB/s）；补上标注后跌至 16,000 次/s（0.73 MiB/s），净降 50.0×。
+- **场景 A（僵尸 `Weak` 慢性 OOM）**：媒体网关用 `HashMap<u64, Weak<FrameBuf>>` 索引内联 `[u8; 65536]` 帧缓冲的会话，仅查询命中失效时惰性清理。6 小时后未再回查的冷会话堆积 50,000 个僵尸 `Weak`：每项 `ArcInner<FrameBuf>` 锁死 65,552 B，滞留 3,125.8 MiB 击穿 2 GiB 容器限额触发 OOM。改 `Box<[u8]>` 拆箱后同等僵尸仅留 1.53 MiB（降 2,048.5×），配定时 `retain` 收口。
+- **场景 B（`serde` 漏写 `#[serde(borrow)]`）**：100,000 req/s JSON 网关每请求含 8 个 48 B 字符串字段（800,000 字段/s），仅 2.0% 含转义。结构体写 `Cow<'a, str>` 漏标 `#[serde(borrow)]` 致每秒分配 800,000 次（36.6 MiB/s）；补标注后跌至 16,000 次/s（0.73 MiB/s），净降 50.0×。
 
 ![智能指针与 COW 选型四问：先定独占再定并发与写频](assets/18-box-rc-arc-weak/fig-09.svg)
 

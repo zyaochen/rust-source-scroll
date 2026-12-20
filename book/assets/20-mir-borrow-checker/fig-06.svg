@@ -48,7 +48,7 @@
 <text x="230.0" y="269.0" font-size="12.2" fill="#2B2D42">.facts 喂 Datafrog</text>
 <path d="M 442.6 235.8 C 443.2 257.8, 441.5 280.2, 443.0 301.5" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="452.5" y="251.0" font-size="12.2" fill="#2B2D42">逐点子集闭包 O(|P|·|O|²)：</text>
-<text x="452.5" y="269.0" font-size="12.2" fill="#2B2D42">1,200 点可达 309 MiB</text>
+<text x="452.5" y="269.0" font-size="12.2" fill="#2B2D42">1,200 点可达 309.0 MiB</text>
 <path d="M 665.4 236.5 C 664.9 257.8, 664.1 280.2, 664.8 302.2" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="675.0" y="251.0" font-size="12.2" fill="#2B2D42">最完整流敏感：可过</text>
 <text x="675.0" y="269.0" font-size="12.2" fill="#2B2D42">get_default、#47680 及条件</text>

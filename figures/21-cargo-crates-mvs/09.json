@@ -3,7 +3,7 @@
   "title": "依赖故障排查三问：先查锁与源，再查特性脚本",
   "subtitle": "按构建断裂的物理边界分层定位，避免盲目 cargo update 扩大故障面",
   "badge": "排障路由",
-  "width": 1140,
+  "width": 1280,
   "nodes": [
     {"id": "q1", "kind": "question", "label": "故障发生在解算 / 拉包阶段，还是编译类型报错？"},
     {"id": "q2", "kind": "question", "label": "是否出现 MSRV / 锁漂移，或源站下载 HTTP 失败？"},

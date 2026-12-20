@@ -5,13 +5,13 @@
   "badge": "排查决策",
   "width": 1140,
   "nodes": [
-    {"id": "q1", "kind": "question", "label": "症状是编译期报 E0499/E0502/E0597，还是 --release 运行结果异常？"},
-    {"id": "q2", "kind": "question", "label": "Nightly 下开启 -Zpolonius=next 后，该借用报错是否消失？"},
+    {"id": "q1", "kind": "question", "label": "报 E0499/E0502/E0597，还是 --release 算错？"},
+    {"id": "q2", "kind": "question", "label": "Nightly 开 -Zpolonius=next 后报错是否消失？"},
     {"id": "r_pol", "kind": "recommend", "label": "确认为 NLL 流不敏感假阳性", "detail": "stable 下用 Entry API、索引句柄或拆函数规避，无需引入 unsafe", "tone": "green"},
     {"id": "r_nll", "kind": "recommend", "label": "真实别名或生命周期越界", "detail": "用 -Zdump-mir=nll 导出 SCC 约束图，核查真实冲突点与 outlives 边", "tone": "blue"},
-    {"id": "q3", "kind": "question", "label": "追加 -Zmir-opt-level=0 编译后，--release 运行异常是否消失？"},
+    {"id": "q3", "kind": "question", "label": "加 -Zmir-opt-level=0 后异常是否消失？"},
     {"id": "r_mir", "kind": "recommend", "label": "定界为 MIR 优化 pass 缺陷", "detail": "用 -Zdump-mir=<PassName> 比对变换前后 CFG 并用 cargo-bisect-rustc 定位回归", "tone": "amber"},
-    {"id": "r_llvm", "kind": "recommend", "label": "排查 LLVM 后端或代码自身 UB", "detail": "先跑 cargo +nightly miri test 排除 UB，再比对 --emit=llvm-ir 与 C/opt-level", "tone": "teal"},
+    {"id": "r_llvm", "kind": "recommend", "label": "排查 LLVM 后端或代码自身 UB", "detail": "先跑 cargo +nightly miri test 排除 UB，再比对 --emit=llvm-ir 与 opt-level", "tone": "teal"},
     {"id": "warn", "kind": "antipattern", "label": "反模式：为绕过 NLL 报错随手裸指针强转", "detail": "不经 Miri 验证直接 unsafe 强转 &mut 极易违反 LLVM noalias 造成静默数据破坏", "tone": "red"}
   ],
   "edges": [
