@@ -1,0 +1,34 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "HIR、MIR Typeck、新 Trait Solver 与 Polonius 的边界耦合",
+  "subtitle": "新 Trait Solver 接管关联类型与高阶约束，只向 Polonius 交付简洁的一阶子集边界",
+  "badge": "架构耦合",
+  "width": 1120,
+  "body_height": 470,
+  "nodes": [
+    {"id": "hir", "label": "HIR / THIR", "tag": "语法降级", "angle": -90, "tone": "slate", "icon": "server"},
+    {"id": "mir_tc", "label": "MIR Typeck", "tag": "类型与约束采集", "angle": -18, "tone": "blue", "icon": "crown"},
+    {"id": "solver", "label": "Next Solver", "tag": "rustc_next_trait_solver", "angle": 54, "tone": "green", "icon": "crown"},
+    {"id": "pol", "label": "Polonius Alpha", "tag": "流敏感贷可达", "angle": 126, "tone": "purple", "icon": "clock"},
+    {"id": "ra", "label": "rust-analyzer", "tag": "共享类型内核", "angle": 198, "tone": "teal", "icon": "server"}
+  ],
+  "groups": [
+    {"label": "rustc 借用检查闭环", "members": ["mir_tc", "solver", "pol"], "tone": "blue"},
+    {"label": "共享 rustc_type_ir 生态", "members": ["solver", "ra"], "tone": "green"}
+  ],
+  "edges": [
+    {"from": "hir", "to": "mir_tc", "label": "build_mir + PromoteTemps", "tone": "slate", "curve": 14},
+    {"from": "mir_tc", "to": "solver", "label": "where / RPIT / 投影求解", "tone": "blue", "curve": 16},
+    {"from": "solver", "to": "pol", "label": "消解高阶 HRTB → 一阶子集", "tone": "green", "curve": 14},
+    {"from": "pol", "to": "mir_tc", "label": "LiveLoans 回流 Borrows", "tone": "purple", "dashed": true, "curve": 18}
+  ],
+  "side_notes": [
+    {
+      "title": "2026 双轨汇流",
+      "text": "1.84 先在 coherence 稳定新 solver；2026-08 Nightly 全局启用（修 200+ issue、datafusion 提速 >8×）并与 Polonius 合跑阻塞 CI。",
+      "tone": "green"
+    }
+  ],
+  "note": "来源：compiler/rustc_next_trait_solver @1.91.1、rustc-dev-guide、Rust Blog 2026-08。"
+}

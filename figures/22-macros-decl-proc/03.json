@@ -1,0 +1,59 @@
+{
+  "type": "log_tape",
+  "title": "macro_rules! 扁平 NFA 与 16 B 游标",
+  "subtitle": "compute_locs 把嵌套规则展平为连续 &[MatcherLoc]，单步推进仅需 16 B MatcherPos",
+  "badge": "内存纸带",
+  "panels": [
+    {
+      "label": "(a) 规则 ($($k:ident => $v:expr),*) 被压平为非递归 MatcherLoc 顺序数组",
+      "replicas": [
+        {
+          "label": "MatcherLoc[]",
+          "role": "扁平指令带",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 6,
+          "entries": [
+            {"idx": 0, "term": 0, "cmd": "Seq(depth=0, after=6)", "state": "committed"},
+            {"idx": 1, "term": 1, "cmd": "Meta($k:ident)", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "Tok(=>)", "state": "committed"},
+            {"idx": 3, "term": 1, "cmd": "Meta($v:expr)", "state": "committed"},
+            {"idx": 4, "term": 1, "cmd": "SeqSep(,)", "state": "committed"},
+            {"idx": 5, "term": 1, "cmd": "Kleene(->1)", "state": "committed"},
+            {"idx": 6, "term": 0, "cmd": "Eof", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "序列尾部显式编码回跳下标 idx_first=1 与跳出下标 idx_first_after=6，无递归树遍历开销"
+    },
+    {
+      "label": "(b) 单条 NFA 线程 MatcherPos（固定 16 B）在遇到重复分叉时按 Rc 写时复制",
+      "replicas": [
+        {
+          "label": "cur_mps",
+          "role": "16 B 游标",
+          "icon": "clock",
+          "tone": "green",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 0, "term": 8, "cmd": "idx: usize (8 B)", "state": "committed"},
+            {"idx": 1, "term": 8, "cmd": "matches: Rc<Vec> (8 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "bb_mps 冲突",
+          "role": "无前瞻报错",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 0, "term": 1, "cmd": "线程1 等 $i:ident", "state": "conflict"},
+            {"idx": 1, "term": 1, "cmd": "线程2 等 $j:ident", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "bb_mps 同时存在 2 条以上非终结符线程时不做前瞻，直接报 local ambiguity；转发 expr 成不透明 AST"
+    }
+  ],
+  "note": "来源：compiler/rustc_expand/src/mbe/macro_parser.rs @1.91.1（static_assert_size!(MatcherPos, 16)）。"
+}

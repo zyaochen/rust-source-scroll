@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "#[global_allocator] 符号链接路径：从 Box::new 到 OS 堆",
+  "subtitle": "Rust 1.91.1 编译期按是否声明全局分配器分叉出直连与 __rdl_* 尾调用两条链",
+  "badge": "链接时序",
+  "width": 1120,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "user", "label": "Box::new(x)", "role": "alloc::boxed", "tone": "blue", "icon": "crown"},
+    {"id": "alloc", "label": "Global / alloc", "role": "exchange_malloc", "tone": "teal", "icon": "server"},
+    {"id": "shim", "label": "rustc Shim", "role": "__rust_alloc", "tone": "purple", "icon": "clock"},
+    {"id": "impl", "label": "GlobalAlloc", "role": "System 或 Jemalloc", "tone": "green", "icon": "server"},
+    {"id": "os", "label": "OS / C 库", "role": "malloc / memalign", "tone": "amber", "icon": "server"}
+  ],
+  "events": [
+    {"node": "shim", "t": 3.5, "kind": "dot", "label": "宏导出 __rust_*", "tone": "green"},
+    {"node": "shim", "t": 7.0, "kind": "dot", "label": "默认生成 __rdl_* 尾调用", "tone": "amber"}
+  ],
+  "messages": [
+    {"from": "user", "to": "alloc", "t1": 0.6, "t2": 1.6, "label": "box_new -> exchange_malloc", "mono": true, "tone": "blue"},
+    {"from": "alloc", "to": "shim", "t1": 1.9, "t2": 2.9, "label": "__rust_alloc(size, align)", "mono": true, "tone": "teal"},
+    {"from": "shim", "to": "impl", "t1": 3.6, "t2": 4.8, "label": "直调 GLOBAL.alloc(layout)", "mono": true, "tone": "green"},
+    {"from": "impl", "to": "os", "t1": 5.0, "t2": 6.0, "label": "je_mallocx / mi_malloc", "mono": true, "tone": "green"},
+    {"from": "shim", "to": "impl", "t1": 7.2, "t2": 8.2, "label": "默认尾调 __rdl_alloc -> System", "mono": true, "tone": "amber", "dashed": true},
+    {"from": "impl", "to": "os", "t1": 8.5, "t2": 9.6, "label": "align<=16: malloc / 否则 posix_memalign", "mono": true, "tone": "amber", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "os", "t": 5.2, "text": "Unix System 额外校验 align <= size 才走 libc::malloc，规避 jemalloc 小块对齐不足（#45955）。", "side": "bottom", "tone": "blue"}
+  ],
+  "note": "来源：compiler/rustc_builtin_macros/src/global_allocator.rs、rustc_codegen_llvm/src/allocator.rs 与 std/src/sys/alloc/unix.rs @1.91.1。"
+}

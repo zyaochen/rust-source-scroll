@@ -1,0 +1,85 @@
+{
+  "type": "matrix_diff",
+  "title": "六种所有权与写时复制原语横向对照：布局与原子税",
+  "subtitle": "从栈宽、堆头、跨线程能力到写时复制机制，按场景精准选型而非一把 Arc 打天下",
+  "badge": "硬核对照",
+  "width": 1160,
+  "name_col_width": 188,
+  "name_col_title": "原语（64 位）",
+  "columns": ["栈宽 / 堆头", "Send + Sync", "Clone / Drop 成本", "写时复制与典型场景"],
+  "rows": [
+    {
+      "name": "Box<T>",
+      "subtitle": "独占堆所有权",
+      "badge": "零计数",
+      "tone": "blue",
+      "cells": [
+        "8 B（胖 16 B）/ 0 B",
+        "随 T 穿透",
+        "深拷贝 T / 直接 dealloc",
+        "递归类型、大栈值上堆、Box<dyn Trait>"
+      ]
+    },
+    {
+      "name": "Rc<T>",
+      "subtitle": "单线程共享",
+      "badge": "非原子",
+      "tone": "teal",
+      "cells": [
+        "8 B（胖 16 B）/ 16 B",
+        "!Send + !Sync",
+        "约 1.2 ns/对（L1 读写）",
+        "单线程 DAG / AST；Rc::make_mut 按需克隆"
+      ]
+    },
+    {
+      "name": "Arc<T>",
+      "subtitle": "跨线程共享",
+      "badge": "原子 RMW",
+      "tone": "purple",
+      "cells": [
+        "8 B（胖 16 B）/ 16 B",
+        "T: Send + Sync",
+        "单核约 10 ns；16 核争用 240 ns",
+        "只读快照、Ropey Arc::make_mut 持久化树"
+      ]
+    },
+    {
+      "name": "triomphe::Arc<T>",
+      "subtitle": "无 Weak 精简版",
+      "badge": "省 8 B 头",
+      "tone": "green",
+      "cells": [
+        "8 B（ThinArc 8 B）/ 8 B",
+        "T: Send + Sync",
+        "无 weak 锁协议，热路径更短",
+        "高频 FFI / AST / 不需 Weak 的海量小对象"
+      ]
+    },
+    {
+      "name": "Weak<T>",
+      "subtitle": "非拥有观察者",
+      "badge": "防环",
+      "tone": "amber",
+      "cells": [
+        "8 B / 共享 16 B 头",
+        "随 Rc/Arc",
+        "upgrade 用 CAS 拒 0->1",
+        "缓存索引、父节点回指；防僵尸 Weak 扣大块"
+      ]
+    },
+    {
+      "name": "Cow<'a, str>",
+      "subtitle": "借用优先 COW",
+      "badge": "24 B",
+      "tone": "green",
+      "cells": [
+        "24 B（1.65+）/ 0 B 借用",
+        "T: Sync 且 Owned: Send",
+        "借用路径 0 分配（约 2 ns）",
+        "路径规范化、转义、serde #[serde(borrow)]"
+      ]
+    }
+  ],
+  "note": "来源：Rust 1.91.1 library/alloc 源码、triomphe README 与 calc/18.py 输出"
+}

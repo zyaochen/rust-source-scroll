@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "Rust 裸指针与未初始化护栏十周年四代演进",
+  "subtitle": "从 1.0 的 mem::uninitialized 裸奔到 1.84 Strict Provenance 与 1.78 运行期 UB 拦截",
+  "badge": "演进链",
+  "width": 1160,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "1.0–1.35",
+      "title": "裸指针与 uninitialized",
+      "problem": "无安全占位容器，只能靠 mem::uninitialized / zeroed 绕过检查",
+      "breakthrough": "1.25 稳定 NonNull<T> 提供非空协变指针与 niche 优化",
+      "new_pain": "对 bool/引用/整数调 uninitialized 即刻 UB，packed 取引用暗藏对齐崩溃",
+      "tone": "slate"
+    },
+    {
+      "era": "1.36–1.69",
+      "title": "MaybeUninit 与硬禁非对齐",
+      "problem": "遗留代码广泛误用 mem::uninitialized 与 &packed.field",
+      "breakthrough": "1.36 稳定 MaybeUninit；1.39 废弃 uninitialized；1.51 addr_of!；1.69 E0793 硬报错",
+      "new_pain": "结构体偏移仍靠手写悬垂指针，整数转指针缺乏来源语义",
+      "tone": "amber"
+    },
+    {
+      "era": "1.77–1.82",
+      "title": "offset_of! 与 &raw 语法",
+      "problem": "计算字段偏移易造悬垂引用，std 内部 UB 断言发布版不触发",
+      "breakthrough": "1.77 稳定 offset_of!；1.78 Debug 启用 ub_checks；1.82 稳定 &raw const/mut",
+      "new_pain": "1.80 #125360 重排裸 repr(packed) 暴露隐式布局假设（zerovec）",
+      "tone": "blue"
+    },
+    {
+      "era": "1.84–1.91",
+      "title": "Strict Provenance 落地",
+      "problem": "ptr as usize as *mut T 令 LLVM 与 Miri 难以界定别名来源",
+      "breakthrough": "1.84 稳定 addr/with_addr/expose；1.89 补齐 NonNull；1.91 支持 const",
+      "new_pain": "Tree Borrows 仍在 Miri 试验期，硬件 MMIO 仍需显式 Exposed 边界",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "安全零拷贝替代路线",
+      "detail": "业务字节重解释改走 bytemuck / zerocopy / rkyv，把布局与对齐约束前移至编译期 trait",
+      "tone": "teal"
+    },
+    {
+      "title": "底层内核与固件路线",
+      "detail": "Xous 用 #[repr(C)] + NonZeroUsize 贴合寄存器 ABI，Patina 以 safe-mmio 隔离硬件 volatile",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心判断",
+      "text": "unsafe 不关闭 Rust 抽象机规则：1.36 到 1.91 十年间，标准库把隐式假设逐一变成显式 API 与编译/调试护栏。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：Rust 1.36/1.51/1.69/1.77/1.78/1.82/1.84/1.89 发布说明与 library/core/src @1.91.1。"
+}

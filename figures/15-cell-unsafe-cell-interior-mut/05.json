@@ -1,0 +1,25 @@
+{
+  "type": "state_machine",
+  "title": "Linux Once 四态 futex 机：OnceLock 重试与 LazyLock 毒化",
+  "subtitle": "低 2 位编码 4 态（COMPLETE=0 加速热路径判零），bit 2（QUEUED=4）触发 futex_wake_all",
+  "badge": "状态机",
+  "row_height": 176,
+  "states": [
+    {"id": "incomp", "label": "INCOMPLETE (3)", "sub": "未初始化；首个线程 CAS 抢占", "row": 0, "col": 0, "tone": "slate", "icon": "server"},
+    {"id": "running", "label": "RUNNING (1 / 5)", "sub": "正在执行 f()；并发或重入置 QUEUED=4", "row": 0, "col": 1, "tone": "amber", "icon": "clock"},
+    {"id": "complete", "label": "COMPLETE (0)", "sub": "完成；热路径 load(Acquire)==0", "row": 1, "col": 0, "tone": "green", "icon": "crown"},
+    {"id": "poisoned", "label": "POISONED (2)", "sub": "f() panic；OnceLock 重试 / LazyLock 终结", "row": 1, "col": 1, "tone": "red", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "incomp", "to": "running", "label": "CAS 3 -> 1 (Acquire)", "tone": "blue", "curve": -22},
+    {"from": "running", "to": "complete", "label": "成功 swap(0, Release)+wake_all", "tone": "green", "curve": 24},
+    {"from": "running", "to": "poisoned", "label": "panic 展开 swap(2, Release)", "tone": "red", "curve": 26},
+    {"from": "poisoned", "to": "running", "label": "OnceLock 忽略毒化重试", "tone": "teal", "style": "dashed", "curve": -26}
+  ],
+  "guards_title": "OnceLock 与 LazyLock 的两条关键分叉",
+  "guards": [
+    "OnceLock 调 call_once_force 忽略 POISONED，允许后续线程重跑闭包；LazyLock 的 f 已移出消耗，毒化永久不可恢复",
+    "单线程重入自身 initializer 时见状态 1 (RUNNING)，置 QUEUED=4 变为 5 后进入 futex_wait，形成永久自死锁"
+  ],
+  "note": "来源：library/std/src/sys/sync/once/futex.rs、once_lock.rs、lazy_lock.rs @1.91.1。"
+}

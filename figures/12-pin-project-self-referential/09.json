@@ -1,0 +1,25 @@
+{
+  "type": "decision_tree",
+  "title": "自引用与 Pin 投影选型三问：能用索引就别碰裸指针",
+  "subtitle": "从数据结构拆解到异步组合器投影，优先把生命周期与地址不变式留在安全 Rust",
+  "badge": "选型决策",
+  "width": 1160,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "能否用索引偏移（start+len）或拆分所有者替代自引用？"},
+    {"id": "o_idx", "kind": "recommend", "label": "零 unsafe 索引偏移 / 外部借用", "detail": "72–80 B 紧致布局，天然 Unpin，无 Miri/noalias 隐患", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "是否在写 Future / Stream / AsyncRead 组合器需要字段投影？"},
+    {"id": "o_ppl", "kind": "recommend", "label": "pin-project-lite >= 0.2.19（或 pin-project）", "detail": "零过程宏依赖选 lite；需自定义 Unpin 或元组结构选 pin-project", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "是否需在局部作用域固定 !Unpin 值而不跨函数返回？"},
+    {"id": "o_pin", "kind": "recommend", "label": "core::pin::pin!（Rust 1.68+）", "detail": "0 堆分配，替代已归档 pin-utils；需返回时换 Box::pin", "tone": "teal"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：手写 map_unchecked_mut 或引入 owning_ref", "detail": "极易漏写 PhantomPinned、撞 packed 借用或触发 RUSTSEC-2022-0040", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_idx", "label": "能（多数业务结构）", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "不能（需持有固定子对象）", "tone": "blue"},
+    {"from": "q2", "to": "o_ppl", "label": "是（组合器字段投影）", "tone": "blue"},
+    {"from": "q2", "to": "q3", "label": "否（仅驱动现成 Future/Stream）", "tone": "teal"},
+    {"from": "q3", "to": "o_pin", "label": "局部驱动", "tone": "teal"},
+    {"from": "q3", "to": "warn", "label": "违规手写 unsafe", "tone": "red"}
+  ],
+  "note": "来源：library/core/src/pin.rs @1.91.1、taiki-e/pin-project-lite 与 RUSTSEC-2022-0040/2026-0441。"
+}

@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "Rust 异步七年演进：Pin 奠基、await 成型与闭包补齐",
+  "subtitle": "从 Rust 1.33 稳定 Pin 到 1.85 落地异步闭包与 1.91.1 布局止血，每步都在化解零开销与可用性的拉扯",
+  "badge": "演进链",
+  "cols": 2,
+  "width": 1160,
+  "steps": [
+    {
+      "era": "Rust 1.33–1.36",
+      "title": "Pin 与 Future 奠基",
+      "problem": "自引用状态机若被 mem::swap 搬移，内部引用立刻悬垂",
+      "breakthrough": "RFC 2349 稳定 Pin/Unpin，1.36 稳定 core::future::Future",
+      "new_pain": "手写 poll 与状态枚举样板极重，缺少语法级协程",
+      "tone": "amber"
+    },
+    {
+      "era": "Rust 1.39",
+      "title": "async/.await 稳定",
+      "problem": "回调与组合子链难以跨借用组合，借用无法跨挂起点存活",
+      "breakthrough": "RFC 2394 落地无栈状态机与变体内存重用（#60187）",
+      "new_pain": "参数跨层仍重复占位（#62958），栈上固定依赖宏 crate",
+      "tone": "blue"
+    },
+    {
+      "era": "Rust 1.64–1.75",
+      "title": "IntoFuture、pin! 与 AFIT",
+      "problem": "构建器无法直接 .await、栈固定缺标准入口、trait 缺异步方法",
+      "breakthrough": "1.64 稳定 IntoFuture，1.68 稳定 pin!，1.75 稳定 trait 内 async fn",
+      "new_pain": "闭包无法借用自身环境返回 Future，AFIT 默认不支持 dyn",
+      "tone": "teal"
+    },
+    {
+      "era": "Rust 1.85–1.91",
+      "title": "异步闭包与别名止血",
+      "problem": "高阶异步回调受限于 FnMut；协程 niche 与 noalias 冲突（#63818）",
+      "breakthrough": "1.85 稳定 AsyncFn*；1.91 禁用协程 niche 并推进 UnsafePinned",
+      "new_pain": "AsyncDrop（#126482）与取消安全仍未进入稳定语法",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "编译期布局优化线",
+      "detail": "推进协程布局压缩（#62958 / #69826），消除深层 async 链的栈溢出与重复复制",
+      "tone": "blue"
+    },
+    {
+      "title": "语言级固定与析构线",
+      "detail": "经 RFC 3467（UnsafePinned）封堵 noalias 隐患，并探索 AsyncDrop 缓解取消清理缺口",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "演进判断",
+      "text": "Rust 坚持零堆分配拉动模型：把运行时栈换成了编译期枚举，代价是体积膨胀与取消安全都暴露给工程师。来源：Rust 1.33–1.91.1 release notes & RFC 2349/2394/3467。",
+      "tone": "amber"
+    }
+  ],
+  "note": "RS-10 导读：Rust 1.33 至 1.91.1 的 Pin、Future 与 async/await 核心演进主线。"
+}

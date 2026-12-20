@@ -1,0 +1,32 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "三档卫生性解析域：变量与项在定义处或调用处分流",
+  "subtitle": "Transparency 决定标识按定义点还是调用点解析，macro_rules! 落在中间态 SemiOpaque",
+  "badge": "卫生域圈选",
+  "body_height": 470,
+  "nodes": [
+    {"id": "local", "label": "局部变量", "tag": "let x", "angle": -90, "tone": "green", "icon": "server"},
+    {"id": "label", "label": "循环标签", "tag": "'outer", "angle": -18, "tone": "green", "icon": "server"},
+    {"id": "dcrate", "label": "$crate 根", "tag": "定义库根", "angle": 54, "tone": "purple", "icon": "crown"},
+    {"id": "items", "label": "项与模块", "tag": "fn / struct", "angle": 126, "tone": "blue", "icon": "server"},
+    {"id": "fields", "label": "字段与方法", "tag": ".foo()", "angle": 198, "tone": "amber", "icon": "server"}
+  ],
+  "groups": [
+    {"label": "SemiOpaque 定义点解析 (macro_rules! / mixed_site)", "members": ["local", "label", "dcrate"], "tone": "green"},
+    {"label": "Transparent 调用点解析 (call_site 过程宏默认)", "members": ["local", "label", "dcrate", "items", "fields"], "tone": "amber"},
+    {"label": "SemiOpaque 调用点解析（需用 $crate 兜底）", "members": ["items", "fields"], "tone": "blue"}
+  ],
+  "edges": [
+    {"from": "local", "to": "dcrate", "label": "SyntaxContext(4 B) 绑定定义展开", "tone": "green", "curve": 16},
+    {"from": "items", "to": "fields", "label": "未加绝对路径易遭调用方遮蔽", "tone": "red", "dashed": true, "curve": -16}
+  ],
+  "side_notes": [
+    {
+      "title": "Opaque (Macros 2.0)",
+      "text": "全部 5 类标识符均按定义点解析（Span::def_site 仍为 Nightly #54724）；过程宏在 stable 下仅可用 call_site（Rust 1.29）与 mixed_site（Rust 1.45）。",
+      "tone": "purple"
+    }
+  ],
+  "note": "来源：compiler/rustc_span/src/hygiene.rs @1.91.1 与 library/proc_macro/src/lib.rs。"
+}

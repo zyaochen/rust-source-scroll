@@ -1,0 +1,53 @@
+{
+  "type": "evolution_chain",
+  "title": "Rust 闭包与迭代器十年演进：从全捕获到零开销",
+  "subtitle": "从 Rust 1.0 基础特征到 1.91.1，每代破局都在压低抽象代价并修补特化边界",
+  "badge": "演进链",
+  "cols": 3,
+  "steps": [
+    {
+      "era": "Rust 1.0 (2015)",
+      "title": "Fn* 三特征与外部迭代",
+      "problem": "手动函数指针难以携带环境且无法内联",
+      "breakthrough": "匿名闭包结构 + Iterator::next 静态单态化",
+      "new_pain": "闭包整变量捕获频繁误伤借用；next 逐项分支拖慢组合子",
+      "tone": "slate"
+    },
+    {
+      "era": "Rust 1.26–1.29 (2018)",
+      "title": "impl Trait 与内部迭代",
+      "problem": "返回复杂迭代器链被迫 Box<dyn>；Chain/Filter 逐项判空慢",
+      "breakthrough": "impl Trait 消去堆箱；try_fold 与 flatten / FusedIterator 落地",
+      "new_pain": "FusedIterator/InPlaceIterable 特化与协变/克隆交互曝出健全性缺陷",
+      "tone": "amber"
+    },
+    {
+      "era": "Rust 1.56–1.91 (2021–2025)",
+      "title": "分离捕获、let-else 与原地收集",
+      "problem": "结构体多字段借用冲突与模式解包右移嵌套",
+      "breakthrough": "Edition 2021 分离捕获 (RFC 2229)、1.65 let-else、1.85 AsyncFn* 与 1.91 iter::chain",
+      "new_pain": "Trait 对象与跨 Crate 未内联仍是零开销抽象的真实悬崖",
+      "tone": "blue"
+    }
+  ],
+  "branches": [
+    {
+      "title": "静态单态化路径（主流零开销）",
+      "detail": "闭包为 ZST 或窄字段结构，配合 TrustedLen / InPlaceIterable 零分配就地改写",
+      "tone": "green"
+    },
+    {
+      "title": "动态擦除与重型组合子边界",
+      "detail": "Box<dyn Fn> / Box<dyn Iterator> 阻断内联与 SIMD，try_fold 过度嵌套亦抬升 LLVM IR",
+      "tone": "red"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心判断",
+      "text": "零开销不是语言语法自动赠送，而是单态化、内联、try_fold 与 TrustedLen 四层协同的结果。",
+      "tone": "blue"
+    }
+  ],
+  "note": "来源：RFC 2229、RFC 3137 及 Rust 1.26 / 1.27 / 1.29 / 1.56 / 1.65 / 1.85 / 1.91 发布说明。"
+}

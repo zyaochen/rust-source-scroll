@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "Rust 原子与内存序选型三问：先问同步边界，再问硬件代价",
+  "subtitle": "把锁留给 Mutex，把 Relaxed 留给无关联计数，把 Release/Acquire 留给跨线程发布",
+  "badge": "选型决策",
+  "width": 1140,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "是否需保护多字段不变量，或临界区可能阻塞/超核竞争？"},
+    {"id": "o_mutex", "kind": "recommend", "label": "使用 std::sync::Mutex / RwLock", "detail": "Linux 1.62+ 4 B 内联 futex 无竞争仅 8–12 ns/op，免写易错弱序", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "单原子变量变更是否需向他线程发布其他内存写入？"},
+    {"id": "o_rel", "kind": "recommend", "label": "Ordering::Relaxed（纯统计 / 停止标志）", "detail": "仅保单变量修改序与原子性；高并发计数配 64 B/128 B 填充防伪共享", "tone": "teal"},
+    {"id": "q3", "kind": "question", "label": "是否需多变量间全局单一观测全序（如 Store-Buffering / Dekker）？"},
+    {"id": "o_acqrel", "kind": "recommend", "label": "成对 Release / Acquire（或 RMW AcqRel）", "detail": "覆盖 95% 无锁发布、自旋锁与 SPSC；循环重试配 compare_exchange_weak", "tone": "blue"},
+    {"id": "o_seq", "kind": "recommend", "label": "Ordering::SeqCst（所有参与点统一标注）", "detail": "x86 写升级 XCHG，ARM64 与 AcqRel 同价；需 Loom + Miri 校验", "tone": "purple"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：用 compiler_fence 替代硬件 fence 或混用 SeqCst 与 Relaxed", "detail": "compiler_fence 在 ARM64 上零指令仍丢更新；非 SeqCst 读写不进全局全序", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_mutex", "label": "是（默认首选）", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "否（单字无锁）", "tone": "blue"},
+    {"from": "q2", "to": "o_rel", "label": "否（无伴随数据）", "tone": "teal"},
+    {"from": "q2", "to": "q3", "label": "是（发布数据）", "tone": "blue"},
+    {"from": "q3", "to": "o_acqrel", "label": "否（成对因果足够）", "tone": "blue"},
+    {"from": "q3", "to": "o_seq", "label": "是（多变量全序）", "tone": "purple"},
+    {"from": "o_seq", "to": "warn", "label": "误用红线", "tone": "red"}
+  ],
+  "note": "来源：Mara Bos Ch.3/Ch.7、core/src/sync/atomic.rs @1.91.1 与 calc/14.py 输出。"
+}

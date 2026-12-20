@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "智能指针与 COW 选型四问：先定独占再定并发与写频",
+  "subtitle": "把引用计数与原子 RMW 税限制在确实需要动态共享所有权的最小边界内",
+  "badge": "选型决策",
+  "width": 1140,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "单一所有者还是多方共享所有权？"},
+    {"id": "o_box", "kind": "recommend", "label": "Box<T> / &T 借用", "detail": "零计数头、零原子指令；仅在确实需堆固定或动态分发时用 Box", "tone": "blue"},
+    {"id": "q2", "kind": "question", "label": "多数路径只读借用，仅少数路径修改？"},
+    {"id": "o_cow", "kind": "recommend", "label": "Cow<'a, B>（配 #[serde(borrow)]）", "detail": "修改率 <= 20% 时省 80%+ 堆分配；1.65+ 下 Cow<str> 仅 24 B", "tone": "green"},
+    {"id": "q3", "kind": "question", "label": "共享对象是否跨 OS 线程传递？"},
+    {"id": "o_rc", "kind": "recommend", "label": "Rc<T>（+ Weak 破环）", "detail": "非原子 1.2 ns/对，编译器用 !Send/!Sync 兜底防跨线程误用", "tone": "teal"},
+    {"id": "o_arc", "kind": "recommend", "label": "Arc<T> / triomphe::Arc<T>", "detail": "持久化树用 Arc::make_mut；不需 Weak 且追求紧凑时选 triomphe", "tone": "purple"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：热循环高频 Arc::clone 或僵尸 Weak 扣大数组", "detail": "16 核热点争用达 240 ns/对；大载荷需拆成 Arc<Box<[u8]>>", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_box", "label": "单一所有权", "tone": "blue"},
+    {"from": "q1", "to": "q2", "label": "多方共享/借用混合", "tone": "amber"},
+    {"from": "q2", "to": "o_cow", "label": "是（读借写拷）", "tone": "green"},
+    {"from": "q2", "to": "q3", "label": "否（需引用计数）", "tone": "purple"},
+    {"from": "q3", "to": "o_rc", "label": "单线程", "tone": "teal"},
+    {"from": "q3", "to": "o_arc", "label": "多线程", "tone": "purple"},
+    {"from": "o_arc", "to": "warn", "label": "高频坑警示", "tone": "red"}
+  ],
+  "note": "来源：RS-18 第 1–5 章机制与 calc/18.py 算例汇总"
+}

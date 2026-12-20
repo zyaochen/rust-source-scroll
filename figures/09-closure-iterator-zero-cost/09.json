@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "闭包与迭代器选型三问：先定单态，再定推进与分配",
+  "subtitle": "按热路径频率、适配器形态与类型擦除需求分层决策，守住零开销抽象边界",
+  "badge": "选型决策",
+  "width": 1140,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "闭包或迭代器是否位于热循环（> 100k ops/s）？"},
+    {"id": "o_dyn", "kind": "recommend", "label": "允许 Box<dyn Fn> / Box<dyn Iterator>", "detail": "跨插件回调或异构集合优先收拢二进制体积，换编译速度与接口简洁", "tone": "amber"},
+    {"id": "q2", "kind": "question", "label": "管道是否包含 Chain / Flatten / BufReader 或多层 Filter？"},
+    {"id": "o_fold", "kind": "recommend", "label": "优先内部迭代 for_each / fold / try_fold", "detail": "消去每元素外层 Option 检查；Filter::count 自动降为无分支求和", "tone": "blue"},
+    {"id": "o_mono", "kind": "recommend", "label": "静态泛型 impl Fn / impl Iterator", "detail": "保持 ZST 闭包与单态化内联，避免返回 Box<dyn> 制造虚表屏障", "tone": "green"},
+    {"id": "q3", "kind": "question", "label": "结果是否需要收集到新 Vec？"},
+    {"id": "o_inplace", "kind": "recommend", "label": "源头用 vec.into_iter() 或预分配 extend", "detail": "触发 TrustedLen / InPlaceIterable 把 19 次扩容压到 0–1 次分配", "tone": "green"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：热路径对未知 size_hint 反复 collect", "detail": "中间 Vec 分配与倍增拷贝抵消全部零开销收益；且避免在 Read::bytes 逐字节外部迭代", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_dyn", "label": "否（冷路径 / 异构）", "tone": "amber"},
+    {"from": "q1", "to": "q2", "label": "是（热路径）", "tone": "blue"},
+    {"from": "q2", "to": "o_fold", "label": "是（重组合子）", "tone": "blue"},
+    {"from": "q2", "to": "o_mono", "label": "否（单切片 / 简单映射）", "tone": "green"},
+    {"from": "o_fold", "to": "q3", "label": "需落盘收集？", "tone": "blue"},
+    {"from": "q3", "to": "o_inplace", "label": "是（需 Vec）", "tone": "green"},
+    {"from": "q3", "to": "warn", "label": "漏掉 size_hint / 中间 collect", "tone": "red"}
+  ],
+  "note": "来源：The Rust Performance Book、PR #116651 与 Rust 1.91.1 alloc/vec 特化实现。"
+}

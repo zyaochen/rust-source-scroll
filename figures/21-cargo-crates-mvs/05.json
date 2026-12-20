@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "Cargo 选高 vs Go MVS 选低：四维解算对照",
+  "subtitle": "同一组钻石依赖 codec [^1.1.0, ^1.2.0] 在四套解算策略下选出截然不同的版本",
+  "badge": "解算对照",
+  "width": 1140,
+  "name_col_width": 190,
+  "name_col_title": "解算策略",
+  "columns": ["codec 选中版本", "搜索复杂度与算法", "跨主版本共存", "MSRV / 锁文件契约"],
+  "rows": [
+    {
+      "name": "Go MVS",
+      "subtitle": "Russ Cox (2018)",
+      "badge": "选最旧",
+      "tone": "teal",
+      "cells": [
+        "1.2.0（仅取各依赖声明下界的最大值）",
+        "多项式图遍历，无回溯，拒绝版本上限约束",
+        "靠导入路径后缀 /v2 显式隔离不同主版本",
+        "无需 lockfile 即可复现，但需显式 go get 才拿安全补丁"
+      ]
+    },
+    {
+      "name": "Cargo resolver v2",
+      "subtitle": "Rust 1.51 / Ed. 2021",
+      "badge": "选最高",
+      "tone": "blue",
+      "cells": [
+        "1.5.0（忽略 MSRV，直取最高非 yanked 兼容版）",
+        "有界回溯求解（受 links 唯一性与特性约束）",
+        "自动并存 rand 0.8.5 与 0.9.2（符号哈希隔离）",
+        "依赖 Cargo.lock 保复现；若 1.5.0 需 rustc 1.85 则旧版报错"
+      ]
+    },
+    {
+      "name": "Cargo resolver v3",
+      "subtitle": "Rust 1.84 / Ed. 2024",
+      "badge": "MSRV 优先",
+      "tone": "green",
+      "cells": [
+        "1.4.2（rust-version=1.80 下优选 MSRV<=1.80 最高版）",
+        "incompatible-rust-versions=fallback 分层偏好",
+        "仍支持跨主版本共存，同时优先过滤过高 MSRV 版本",
+        "无兼容版时回退至最高版；CI 可用 env 覆盖验证最新版"
+      ]
+    },
+    {
+      "name": "PubGrub (路线)",
+      "subtitle": "Rust 2025H1 / uv",
+      "badge": "CDCL SAT",
+      "tone": "purple",
+      "cells": [
+        "与 Cargo 语义等价对齐，通过全量 crates.io 回归",
+        "冲突驱动子句学习（CDCL），自动裁剪死分支",
+        "原生建模虚拟包、特性与环境标记分叉",
+        "输出人类可读冲突因果树，为 CVE 感知解算铺路"
+      ]
+    }
+  ],
+  "note": "来源：research.swtch.com/vgo-mvs、The Cargo Book Resolver、RFC 3537、Rust 2025H1 Goals、calc/21.py 输出。"
+}

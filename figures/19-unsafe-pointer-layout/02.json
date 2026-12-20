@@ -1,0 +1,85 @@
+{
+  "type": "matrix_diff",
+  "title": "六类指针与引用核心契约对比：安全越强约束越密",
+  "subtitle": "对照 library/core/src/ptr/non_null.rs 与 Rust Reference（1.91.1），逐项拆解非空、对齐、变型与独占边界",
+  "badge": "契约对照",
+  "width": 1160,
+  "name_col_width": 176,
+  "name_col_title": "指针类型",
+  "columns": ["非空与 Niche", "对齐与解引用要求", "型变与线程特征", "别名与 Provenance 规则"],
+  "rows": [
+    {
+      "name": "*const T",
+      "subtitle": "只读裸指针",
+      "badge": "最宽松",
+      "tone": "slate",
+      "cells": [
+        "可为空；Option 占 16 B（无 niche）",
+        "构造无需对齐；解引用时要求对齐且有效",
+        "对 T 协变；!Send 且 !Sync",
+        "允许与任意裸指针别名；须携带读 Provenance"
+      ]
+    },
+    {
+      "name": "*mut T",
+      "subtitle": "可变裸指针",
+      "badge": "不变型",
+      "tone": "amber",
+      "cells": [
+        "可为空；Option 占 16 B（无 niche）",
+        "构造无需对齐；写操作要求对齐且可写",
+        "对 T 不变；!Send 且 !Sync",
+        "写操作要求有效写 Provenance，受借用栈/树约束"
+      ]
+    },
+    {
+      "name": "NonNull<T>",
+      "subtitle": "非空协变壳",
+      "badge": "1.25 稳定",
+      "tone": "blue",
+      "cells": [
+        "恒非空；Option 压至 8 B（valid_range >= 1）",
+        "允许悬垂（dangling），但不可为空指针",
+        "对 T 协变（内包 *const T）；!Send !Sync",
+        "不提供独占保证；1.89 补齐 Provenance API"
+      ]
+    },
+    {
+      "name": "&T",
+      "subtitle": "共享引用",
+      "badge": "编译检查",
+      "tone": "green",
+      "cells": [
+        "恒非空；Option<&T> 占 8 B",
+        "构造即要求对齐、非悬垂且指向合法 T",
+        "对 'a 与 T 协变；T: Sync 时 Send",
+        "存续期禁止外部写入（UnsafeCell 内部除外）"
+      ]
+    },
+    {
+      "name": "&mut T",
+      "subtitle": "独占可变引用",
+      "badge": "noalias",
+      "tone": "teal",
+      "cells": [
+        "恒非空；Option<&mut T> 占 8 B",
+        "构造即要求对齐、非悬垂且指向合法 T",
+        "对 'a 协变、对 T 不变；T: Send 时 Send",
+        "独占访问，映射 LLVM noalias；禁止旁路别名"
+      ]
+    },
+    {
+      "name": "Box<T>",
+      "subtitle": "堆所有权指针",
+      "badge": "Unique<T>",
+      "tone": "purple",
+      "cells": [
+        "恒非空；Option<Box<T>> 占 8 B",
+        "内含 Unique<T> + PhantomData<T> 驱动 dropck",
+        "对 T 协变；随 T 推导 Send / Sync",
+        "别名语义近 &'static mut T；Drop 释放堆块"
+      ]
+    }
+  ],
+  "note": "来源：library/core/src/ptr/non_null.rs、unique.rs @1.91.1 与 Rust Reference Behavior considered undefined。"
+}

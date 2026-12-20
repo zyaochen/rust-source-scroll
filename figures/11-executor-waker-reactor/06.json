@@ -1,0 +1,34 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "Reactor 三层接线：OS 事件队列、ScheduledIo 与 Waker",
+  "subtitle": "内核边缘触发通知经 mio Token 直达 128 B 对齐的 ScheduledIo，再借 Waker 注入执行器队列",
+  "badge": "拓扑圈选",
+  "body_height": 480,
+  "nodes": [
+    {"id": "os", "label": "OS 内核", "tag": "EPOLLET/kqueue", "angle": -90, "tone": "slate", "icon": "server"},
+    {"id": "mio", "label": "mio::Poll", "tag": "Token 映射", "angle": -18, "tone": "teal", "icon": "server"},
+    {"id": "sio", "label": "ScheduledIo", "tag": "16b+15b+1b", "angle": 54, "tone": "blue", "icon": "crown"},
+    {"id": "waiters", "label": "Waiters", "tag": "reader/writer", "angle": 126, "tone": "purple", "icon": "clock"},
+    {"id": "worker", "label": "Worker 队列", "tag": "256 槽/LIFO", "angle": 198, "tone": "green", "icon": "server"}
+  ],
+  "groups": [
+    {"label": "I/O 驱动层（Reactor）", "members": ["os", "mio", "sio"], "tone": "blue"},
+    {"label": "唤醒与调度层（Executor）", "members": ["sio", "waiters", "worker"], "tone": "green"}
+  ],
+  "edges": [
+    {"from": "os", "to": "mio", "label": "epoll_wait 就绪事件", "tone": "blue", "curve": 16},
+    {"from": "mio", "to": "sio", "label": "Token -> 指针定位", "tone": "teal", "curve": 14},
+    {"from": "sio", "to": "waiters", "label": "更新 15 位 tick 并取 Waker", "tone": "purple", "curve": 14},
+    {"from": "waiters", "to": "worker", "label": "wake() 原子置 NOTIFIED", "tone": "green", "curve": 16},
+    {"from": "worker", "to": "sio", "label": "WouldBlock 清旧 tick 就绪位", "tone": "amber", "dashed": true, "curve": -20}
+  ],
+  "side_notes": [
+    {
+      "title": "交汇枢纽",
+      "text": "ScheduledIo 按 128 B 缓存行对齐，单字打包 16 位就绪掩码、15 位驱动 tick（周期 32,768）与 1 位 shutdown，防旧读清空新到的边缘触发事件。",
+      "tone": "blue"
+    }
+  ],
+  "note": "来源：tokio/src/runtime/io/scheduled_io.rs 与 mio/src/sys/unix/selector/epoll.rs，位宽由 calc/11.py 复核。"
+}

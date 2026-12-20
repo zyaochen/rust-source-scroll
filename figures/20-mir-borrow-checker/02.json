@@ -1,0 +1,73 @@
+{
+  "type": "log_tape",
+  "title": "MIR Body 物理剖面：基本块、局部槽与显式清理边",
+  "subtitle": "Rust 1.91.1 将百余语法糖压进 14 语句、9 终结符与 15 右值构成的显式 CFG",
+  "badge": "结构剖面",
+  "panels": [
+    {
+      "label": "(a) LocalDecls 槽位布局：返回值 _0 + 参数区 + 局部变量/临时变量",
+      "replicas": [
+        {
+          "label": "local_decls",
+          "role": "IndexVec<Local>",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 0, "term": 0, "cmd": "_0: Return", "state": "committed"},
+            {"idx": 1, "term": 1, "cmd": "_1: arg1", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "_2: arg2", "state": "committed"},
+            {"idx": 3, "term": 2, "cmd": "_3: user", "state": "pending"},
+            {"idx": 4, "term": 2, "cmd": "_4: temp", "state": "pending"}
+          ]
+        },
+        {
+          "label": "Place 投影链",
+          "role": "9 种 ProjectionElem",
+          "icon": "server",
+          "tone": "teal",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 0, "term": 1, "cmd": "base: _1", "state": "committed"},
+            {"idx": 1, "term": 1, "cmd": "Deref (*)", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "Field(.0)", "state": "pending"},
+            {"idx": 3, "term": 2, "cmd": "Index[i]", "state": "pending"},
+            {"idx": 4, "term": 2, "cmd": "Downcast", "state": "pending"}
+          ]
+        }
+      ],
+      "callout": "局部槽用紧凑整数 Local 索引，Place = base Local + 投影链，借用与移动分析直接基于路径比较"
+    },
+    {
+      "label": "(b) BasicBlocks 控制流纸带：语句线性执行 + 单一 Terminator 分叉正常边与 unwind 清理边",
+      "replicas": [
+        {
+          "label": "bb0 (entry)",
+          "role": "正常执行块",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 0, "term": 1, "cmd": "StorageLive", "state": "committed"},
+            {"idx": 1, "term": 1, "cmd": "Assign(Ref)", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "Call -> bb1", "state": "committed"}
+          ]
+        },
+        {
+          "label": "bb1 / bb2",
+          "role": "正常返回 vs 清理",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 0, "term": 1, "cmd": "SwitchInt", "state": "committed"},
+            {"idx": 1, "term": 1, "cmd": "Drop(_3)", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "UnwindResume", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "StatementKind(14) 不改变控制流；TerminatorKind(9) 显式暴露 Drop 与 panic 清理边"
+    }
+  ],
+  "note": "来源：compiler/rustc_middle/src/mir/mod.rs 与 syntax.rs @1.91.1；calc/20.py 输出。"
+}

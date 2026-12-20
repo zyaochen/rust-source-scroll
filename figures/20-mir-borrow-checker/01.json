@@ -1,0 +1,61 @@
+{
+  "type": "evolution_chain",
+  "title": "借用检查四代演进：从 AST 词法走向图可达 Polonius",
+  "subtitle": "十年间 rustc 不断下沉 IR 粒度，把保守误报压低并守住编译速度",
+  "badge": "演进链",
+  "cols": 2,
+  "steps": [
+    {
+      "era": "第 1 代 · Rust 1.0",
+      "title": "AST 词法借用检查",
+      "problem": "无控制流图，引用只能活到语句块右花括号",
+      "breakthrough": "零运行时税建立所有权与借用内存安全防线",
+      "new_pain": "循环内提前释放与分支借用频报假阳性 E0502",
+      "tone": "slate"
+    },
+    {
+      "era": "第 2 代 · Rust 1.31–1.63",
+      "title": "MIR + NLL（RFC 2094）",
+      "problem": "词法作用域迫使开发者手写多余花括号拆分代码",
+      "breakthrough": "在 MIR CFG 上用 SCC 拓扑求解按最后使用截断生命周期",
+      "new_pain": "outlives 约束流不敏感，仍拒收 get_default 与 #47680",
+      "tone": "amber"
+    },
+    {
+      "era": "第 3 代 · 2018 实验",
+      "title": "Polonius Legacy（Datalog）",
+      "problem": "NLL 将跨分支返回引用污染为全函数活跃",
+      "breakthrough": "改以起源含贷款集合 + 18 张 Datalog 事实表精准追踪",
+      "new_pain": "逐点展开子集闭包达 O(|P|·|O|²)，大函数慢至不可上线",
+      "tone": "purple"
+    },
+    {
+      "era": "第 4 代 · 1.91 / 2026 Nightly",
+      "title": "Polonius Next / Alpha",
+      "problem": "外置 Datafrog 引擎维护成本高且性能撞墙",
+      "breakthrough": "树内稀疏局部图 + 逻辑边虚拟化 + 单贷款 DFS 无缝回接 NLL",
+      "new_pain": "高借用密度 crate 仍见 2–3× 尾损，条件循环待补完",
+      "tone": "blue"
+    }
+  ],
+  "branches": [
+    {
+      "title": "协同轨道：rustc_next_trait_solver",
+      "detail": "Rust 1.84 先稳 coherence，2026-08 Nightly 全局启用并承接高阶约束",
+      "tone": "green"
+    },
+    {
+      "title": "双轨门禁：阻塞 CI 联跑",
+      "detail": "test-x86_64-gnu-next-trait-solver-polonius 联合守门 2026 稳定化",
+      "tone": "teal"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心跃迁",
+      "text": "NLL 问「生命周期含哪些点」，Polonius 问「此点起源含哪些贷款」；问题翻转才解开流敏感瓶颈。",
+      "tone": "blue"
+    }
+  ],
+  "note": "来源：RFC 1211、RFC 2094、compiler/rustc_borrowck @1.91.1、Rust Blog 2026-08。"
+}

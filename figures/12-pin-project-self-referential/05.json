@@ -1,0 +1,73 @@
+{
+  "type": "matrix_diff",
+  "title": "五种 Pin 投影与自引用路线对照：安全与代价取舍",
+  "subtitle": "从零 unsafe 索引偏移到声明式宏、过程宏与自引用容器，按依赖成本与健全性边界分级",
+  "badge": "横向对照",
+  "width": 1160,
+  "name_col_width": 196,
+  "name_col_title": "路线",
+  "columns": ["unsafe 与依赖", "Unpin / Drop 能力", "布局与分配代价", "主力场景与禁忌"],
+  "rows": [
+    {
+      "name": "索引偏移方案",
+      "subtitle": "start + len",
+      "badge": "首选零风险",
+      "tone": "green",
+      "cells": [
+        "0 unsafe，0 外部依赖",
+        "自动 Unpin，普通 Drop",
+        "72–80 B（64 B 缓冲），0 堆分配",
+        "切片/窗口解析器首选；不适用异步状态机"
+      ]
+    },
+    {
+      "name": "pin-project-lite",
+      "subtitle": "声明式宏 0.2.19+",
+      "badge": "零过程宏",
+      "tone": "blue",
+      "cells": [
+        "用户零 unsafe，0 传递依赖",
+        "条件 Unpin + PinnedDrop，禁自定义 Unpin",
+        "0 额外字段，支持局部 pin! 零堆分配",
+        "Tokio/Hyper 等库组合器；不支持元组结构体"
+      ]
+    },
+    {
+      "name": "pin-project",
+      "subtitle": "过程宏 1.x",
+      "badge": "全特性",
+      "tone": "teal",
+      "cells": [
+        "用户零 unsafe，引 syn/quote/proc-macro2",
+        "支持 UnsafeUnpin、元组结构体与清晰报错",
+        "生成代码体量与 lite 版基本一致",
+        "已含过程宏依赖树或需自定义 Unpin 的 crate"
+      ]
+    },
+    {
+      "name": "手写 NonNull + Pin",
+      "subtitle": "PhantomPinned",
+      "badge": "极高门槛",
+      "tone": "amber",
+      "cells": [
+        "高密 unsafe，须自证 Drop 与 noalias",
+        "须手写 !Unpin 与 inner_drop(Pin<&mut Self>)",
+        "80 B 栈/88 B Box::pin，紧凑无额外壳",
+        "底层侵入式链表、内核/异步运行时原语"
+      ]
+    },
+    {
+      "name": "ouroboros / owning_ref",
+      "subtitle": "自引用容器 crate",
+      "badge": "高危慎用",
+      "tone": "red",
+      "cells": [
+        "内部大量指针变换与生命周期擦除",
+        "历史上频发 Miri 别名与填充字节漏洞",
+        "常额外包 1 层 Box 指针（+8 B + 1 堆分配）",
+        "owning_ref 已标漏洞；ouroboros 须 >= 0.16"
+      ]
+    }
+  ],
+  "note": "来源：taiki-e/pin-project-lite README、calc/12.py、RUSTSEC-2023-0042 与 RUSTSEC-2022-0040。"
+}

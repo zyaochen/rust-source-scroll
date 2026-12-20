@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "四类底层布局与未初始化公开事故的检出矩阵",
+  "subtitle": "对照第 5 章四组真实 RustSec 通告：静态编译无法单独兜底，需组合 Clippy、ub_checks 与 Miri 闭环",
+  "badge": "故障检出",
+  "width": 1160,
+  "name_col_width": 184,
+  "name_col_title": "公开事故",
+  "columns": ["触发根因", "rustc / Clippy 拦截", "Debug ub_checks (1.78+)", "Miri 解释器检出"],
+  "rows": [
+    {
+      "name": "zerovec",
+      "subtitle": "RUSTSEC-2024-0347",
+      "badge": "packed 重排",
+      "tone": "red",
+      "cells": [
+        "误把裸 #[repr(packed)] 当 C 顺序，1.80 #125360 重排致内存损坏",
+        "1.80 后新增 clippy::repr_packed_without_abi 预警",
+        "不直接拦截字段顺序假设，仅在指针非对齐时报警",
+        "配合 -Zrandomize-layout 立即暴露字段错位"
+      ]
+    },
+    {
+      "name": "hyper",
+      "subtitle": "RUSTSEC-2022-0022",
+      "badge": "uninitialized",
+      "tone": "amber",
+      "cells": [
+        "HTTP/1 解析器对含引用的 httparse::Header 调 mem::uninitialized()",
+        "1.39 废弃告警 + invalid_value 静态 lint 拦截已知类型",
+        "assert_mem_uninitialized_valid 触发运行期 panic",
+        "立即报错：构造非空引用读到未初始化字节"
+      ]
+    },
+    {
+      "name": "simd-json-derive",
+      "subtitle": "RUSTSEC-2023-0087",
+      "badge": "MaybeUninit",
+      "tone": "purple",
+      "cells": [
+        "写字段前先调 MaybeUninit::uninit().assume_init()，Release 崩溃",
+        "泛型与宏展开常绕过 invalid_value 静态 lint",
+        "对非指针标量假定初始化无法全覆盖",
+        "立即在 assume_init 处截获读取未初始化状态"
+      ]
+    },
+    {
+      "name": "diesel / abomonation",
+      "subtitle": "2026-0134 / 2021-0120",
+      "badge": "padding 强转",
+      "tone": "blue",
+      "cells": [
+        "将 #[repr(C)] MysqlTime 或 repr(Rust) 结构强转 &[u8] 读入填充字节",
+        "transmute 仅检尺寸相等，不查填充位与对齐",
+        "仅在切片构造非对齐/空指针时触发前置断言",
+        "读到 uninit padding 字节立即判定 UB（abomonation 零通过）"
+      ]
+    }
+  ],
+  "note": "来源：RUSTSEC-2024-0347、RUSTSEC-2022-0022、RUSTSEC-2023-0087、RUSTSEC-2026-0134、RUSTSEC-2021-0120。"
+}

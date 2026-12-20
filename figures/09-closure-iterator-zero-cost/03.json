@@ -1,0 +1,26 @@
+{
+  "type": "state_machine",
+  "title": "upvar 借用格跃迁与 Fn / FnMut / FnOnce 推导",
+  "subtitle": "rustc_hir_typeck 在 upvar.rs 中沿单调格抬升捕获强度，再按最严捕获位决定闭包特征",
+  "badge": "状态机",
+  "row_height": 176,
+  "states": [
+    {"id": "imm", "label": "ImmBorrow", "sub": "只读共享引用 &T -> 推导 Fn", "row": 0, "col": 0, "tone": "green", "icon": "server"},
+    {"id": "uimm", "label": "UniqueImmBorrow", "sub": "经不可变绑定改解引用 *r -> 推导 FnMut", "row": 0, "col": 1, "tone": "amber", "icon": "clock"},
+    {"id": "mut", "label": "MutBorrow", "sub": "可变独占引用 &mut T -> 推导 FnMut", "row": 1, "col": 1, "tone": "blue", "icon": "crown"},
+    {"id": "val", "label": "ByValue", "sub": "移走所有权 T（drop / move 消费）-> 推导 FnOnce", "row": 1, "col": 0, "tone": "purple", "icon": "server"}
+  ],
+  "transitions": [
+    {"from": "imm", "to": "uimm", "label": "match 守卫或 *(&mut) 写", "tone": "amber", "curve": -22},
+    {"from": "uimm", "to": "mut", "label": "直接赋值 / &mut 借用", "tone": "blue", "curve": 40},
+    {"from": "imm", "to": "mut", "label": "可变方法调用 x.push()", "tone": "blue", "curve": -16},
+    {"from": "mut", "to": "val", "label": "闭包体消费所有权 drop(x)", "tone": "purple", "curve": 24},
+    {"from": "imm", "to": "val", "label": "直接返回/移走非 Copy 值", "tone": "purple", "curve": -42}
+  ],
+  "guards_title": "rustc 捕获截断与 move 规则（upvar.rs @1.91.1）",
+  "guards": [
+    "restrict_capture_precision：遇到数组 Index / Subslice 投影或 unsafe 字段访问时截断回上层路径",
+    "move 关键字只改变环境变量进闭包的方式（ByValue），若闭包体不消费该值仍实现 Fn / FnMut"
+  ],
+  "note": "来源：compiler/rustc_hir_typeck/src/upvar.rs 与 library/core/src/ops/function.rs @1.91.1。"
+}

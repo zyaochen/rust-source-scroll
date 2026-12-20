@@ -1,0 +1,27 @@
+{
+  "type": "state_machine",
+  "title": "Box 生命周期、ZST 零分配与 OOM 处理状态机",
+  "subtitle": "编译器用 owned_box 特权保证先析构 T 再归还堆块，OOM 默认直调 abort 防重入",
+  "badge": "生命周期",
+  "row_height": 168,
+  "states": [
+    {"id": "init", "label": "Box::new(x)", "sub": "编译期内联 box_new", "row": 0, "col": 0, "tone": "blue", "icon": "crown"},
+    {"id": "live", "label": "Live Box<T>", "sub": "Unique<T> 独占且具 noalias", "row": 0, "col": 1, "tone": "green", "icon": "server"},
+    {"id": "drop", "label": "Drop 两阶段", "sub": "先 drop(T) 后 deallocate", "row": 0, "col": 2, "tone": "amber", "icon": "clock"},
+    {"id": "oom", "label": "handle_alloc_error", "sub": "rust_oom -> 默认 abort", "row": 1, "col": 0, "tone": "red", "icon": "crash"},
+    {"id": "zst", "label": "ZST 零分配", "sub": "NonNull::dangling() 无堆块", "row": 1, "col": 1, "tone": "teal", "icon": "server"}
+  ],
+  "transitions": [
+    {"from": "init", "to": "live", "label": "size > 0 且 Ok(ptr)", "tone": "green", "curve": -16},
+    {"from": "live", "to": "drop", "label": "离开作用域", "tone": "amber", "curve": -16},
+    {"from": "init", "to": "oom", "label": "alloc 返回 null", "tone": "red", "style": "dashed", "curve": 18},
+    {"from": "init", "to": "zst", "label": "size == 0", "tone": "teal", "curve": 18},
+    {"from": "zst", "to": "drop", "label": "仅析构 T，跳过 dealloc", "tone": "teal", "style": "dashed", "curve": 20}
+  ],
+  "guards_title": "Box 与 OOM 核心不变量（Rust 1.91.1）",
+  "guards": [
+    "Drop::drop 带 #[may_dangle]：先由编译器生成 T 析构，再检查 layout.size() != 0 归还堆块",
+    "std 默认 rust_oom 打印 stderr 后直接 process::abort()，避免展开期间二次分配触发重入死锁"
+  ],
+  "note": "来源：library/alloc/src/boxed.rs、library/alloc/src/alloc.rs 与 library/std/src/alloc.rs @1.91.1。"
+}

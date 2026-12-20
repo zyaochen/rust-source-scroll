@@ -1,0 +1,49 @@
+{
+  "type": "evolution_chain",
+  "title": "四起真实内存序撞墙：从用户库漏 Acquire 到编译器破屏障",
+  "subtitle": "x86-64 强序持续掩盖弱序代码缺陷，直到 ARM64 实机、Miri 弱序模拟与形式化审计将其击穿",
+  "badge": "事故链",
+  "cols": 2,
+  "steps": [
+    {
+      "era": "2019-06 · spin < 0.5.2",
+      "title": "RUSTSEC-2019-0013：Drop 写 Relaxed",
+      "problem": "RwLockWriteGuard::drop 误用 store(0, Relaxed) 释放写锁",
+      "breakthrough": "PR #66 改为 Ordering::Release，修复 ARM 弱序双写者数据竞争",
+      "new_pain": "CVE-2019-16137（CVSS 7.5）暴露 x86 CI 无法检出漏写 Release",
+      "tone": "red"
+    },
+    {
+      "era": "2016–2022 · crossbeam",
+      "title": "MsQueue 与 SeqLock 栅栏失同步",
+      "problem": "MsQueue 误信 park/unpark 同步 (#98)；SeqLock 用 fence 配非原子读 (#859)",
+      "breakthrough": "MsQueue 改 Acquire/Release（>=0.3.0）；修改版 Miri 复现 SeqLock 撕裂读",
+      "new_pain": "fence 无法同步非原子访问，手写无锁读验证需改字节原子或重设协议",
+      "tone": "amber"
+    },
+    {
+      "era": "2023–2024 · LLVM < 19",
+      "title": "PR #102139：AArch64 SWP 删目标寄存器",
+      "problem": "死寄存器优化把未使用返回值的 SWP 目标改成 XZR/WZR",
+      "breakthrough": "LLVM 19 禁止对 SWP 写零寄存器，恢复 ARMARM §B2.3.7 DMB LD 屏障序",
+      "new_pain": "即使 Rust 源码内存序完全正确，后端误编译仍可在 -O1+ 破坏弱序保证",
+      "tone": "purple"
+    },
+    {
+      "era": "2026-11 · heapless < 0.9.4",
+      "title": "RUSTSEC-2026-0575：SPSC peek 漏 Acquire",
+      "problem": "生产者 Release 写 tail，Spsc::peek 却用 Relaxed 读 tail",
+      "breakthrough": "PR #703 将 peek 读 tail 升级为 Acquire，恢复跨线程因果边（0.9.4）",
+      "new_pain": "嵌入式与热路径 SPSC 仍是漏配 Release/Acquire 的高频重灾区",
+      "tone": "blue"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "验真底线",
+      "text": "x86-64 单测全绿从不证明内存序正确；Miri 弱序模拟、Loom 排列测试与 ARM64 真机压测缺一不可。",
+      "tone": "green"
+    }
+  ],
+  "note": "来源：RUSTSEC-2019-0013、RUSTSEC-2022-0029、crossbeam#859、llvm#102139 与 RUSTSEC-2026-0575。"
+}

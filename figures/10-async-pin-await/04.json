@@ -1,0 +1,69 @@
+{
+  "type": "log_tape",
+  "title": "协程双区布局：重用变体省 41.7%，跨点缓冲胀至 8.6 倍",
+  "subtitle": "rustc_abi/src/layout/coroutine.rs 将仅活于单挂起点的局部放入可重叠变体，跨多点局部晋升至 prefix 永久占位",
+  "badge": "内存剖面",
+  "width": 1180,
+  "panels": [
+    {
+      "label": "(a) 顺序 3 个 await（256 / 512 / 128 B 互斥子 Future）：重叠变体 536 B vs 未优化平铺 920 B",
+      "replicas": [
+        {
+          "label": "重叠变体 (1.91)",
+          "role": "总计 536 B",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 24, "cmd": "Prefix: upvar+tag", "state": "committed"},
+            {"idx": 2, "term": 512, "cmd": "Variant复用 max=512B", "state": "committed"}
+          ]
+        },
+        {
+          "label": "无重叠平铺",
+          "role": "总计 920 B",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 24, "cmd": "Prefix 24B", "state": "committed"},
+            {"idx": 2, "term": 256, "cmd": "S0 256B", "state": "pending"},
+            {"idx": 3, "term": 512, "cmd": "S1 512B", "state": "pending"},
+            {"idx": 4, "term": 128, "cmd": "S2 128B", "state": "pending"}
+          ]
+        }
+      ],
+      "callout": "互斥子 Future 复用同一段字节：920 B -> 536 B（节省 384 B / 41.7%）；最大变体决定尾部宽度（来源：calc/10.py）"
+    },
+    {
+      "label": "(b) 未提前释放的 4,096 B 栈缓冲跨越 await：被判定 Ineligible 晋升进 prefix，体积升至 4,632 B",
+      "replicas": [
+        {
+          "label": "缓冲跨 await",
+          "role": "总计 4,632 B",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 24, "cmd": "upvar+tag", "state": "committed"},
+            {"idx": 2, "term": 4096, "cmd": "晋升 buf 4096B", "state": "conflict"},
+            {"idx": 3, "term": 512, "cmd": "Variant 512B", "state": "pending"}
+          ]
+        },
+        {
+          "label": "花括号拆作用域",
+          "role": "回落 536 B",
+          "icon": "crown",
+          "tone": "blue",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 24, "cmd": "Prefix 24B", "state": "committed"},
+            {"idx": 2, "term": 512, "cmd": "Variant 512B", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "4,632 B 为 536 B 的 8.6 倍；用块作用域在 await 前释放 buf 即削减 88.4%，10 万并发任务内存由 441.7 MiB 降至 51.1 MiB"
+    }
+  ],
+  "note": "RS-10 第 2 章：来源 compiler/rustc_abi/src/layout/coroutine.rs @1.91.1 与 calc/10.py 输出。"
+}

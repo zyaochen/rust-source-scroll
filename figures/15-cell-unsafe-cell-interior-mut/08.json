@@ -1,0 +1,31 @@
+{
+  "type": "decision_tree",
+  "title": "内部可变性选型决策树：先定线程域再定 Copy 与重入",
+  "subtitle": "把是否跨线程、是否只写一次、是否允许重入三刀切清，避免把 RefCell 带进回调环或跨线程场景",
+  "badge": "选型决策",
+  "width": 1140,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "该状态是否需要在多线程之间共享访问？"},
+    {"id": "q_mt", "kind": "question", "label": "是否属于全局只初始化一次后只读？"},
+    {"id": "o_ol", "kind": "recommend", "label": "OnceLock / LazyLock（或 Atomic*）", "detail": "只写一次用 OnceLock/LazyLock；标量计数用 Atomic*（RS-14）；复合临界区用 Mutex/RwLock（RS-13）", "tone": "blue"},
+    {"id": "o_mutex", "kind": "recommend", "label": "Atomic* / Mutex / RwLock", "detail": "不要用 unsafe impl Sync 强包 RefCell；按临界区长度与读写比走 RS-13/RS-14", "tone": "green"},
+    {"id": "q_once", "kind": "question", "label": "单线程内是否仅初始化一次后长期借用 &T？"},
+    {"id": "o_oncecell", "kind": "recommend", "label": "OnceCell / LazyCell", "detail": "零锁且对 Box/String 享 niche 0 B 标签；适合 thread_local! 与惰性缓存", "tone": "teal"},
+    {"id": "q_copy", "kind": "question", "label": "单线程反复修改：载荷是 Copy/可整值替换，还是需借出 &mut？"},
+    {"id": "o_cell", "kind": "recommend", "label": "Cell<T>（或 Tock TakeCell）", "detail": "0 B 开销且永不因借用冲突 panic；数组切片用 Cell::from_mut + as_slice_of_cells", "tone": "green"},
+    {"id": "o_refcell", "kind": "recommend", "label": "RefCell<T>（或 GhostCell）", "detail": "需借出 &mut 且无回调重入用 RefCell；超大规模图且追求零开销选 GhostCell", "tone": "amber"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：持 RefMut 跨回调 / 跨 .await，或 LazyLock 循环互调", "detail": "前者运行期 panic(BorrowMutError)，后者线程永久卡死在 futex_wait", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "q_mt", "label": "是（跨线程）", "tone": "blue"},
+    {"from": "q1", "to": "q_once", "label": "否（单线程）", "tone": "teal"},
+    {"from": "q_mt", "to": "o_ol", "label": "是（只写一次）", "tone": "blue"},
+    {"from": "q_mt", "to": "o_mutex", "label": "否（持续读写）", "tone": "green"},
+    {"from": "q_once", "to": "o_oncecell", "label": "是", "tone": "teal"},
+    {"from": "q_once", "to": "q_copy", "label": "否（反复写）", "tone": "amber"},
+    {"from": "q_copy", "to": "o_cell", "label": "Copy/整值替换", "tone": "green"},
+    {"from": "q_copy", "to": "o_refcell", "label": "需借出 &mut", "tone": "amber"},
+    {"from": "o_refcell", "to": "warn", "label": "误用警示", "tone": "red"}
+  ],
+  "note": "来源：Rust 1.91.1 std::cell / std::sync 文档与本书第 1–4 章选型边界。"
+}

@@ -1,0 +1,70 @@
+{
+  "type": "log_tape",
+  "title": "ouroboros 填充未初始化与 project_replace 越界剖面",
+  "subtitle": "两起真实漏洞暴露自引用擦除生命周期与固定字段替换的隐蔽内存边界",
+  "badge": "事故剖面",
+  "width": 1200,
+  "panels": [
+    {
+      "label": "(a) RUSTSEC-2023-0042：16 B 含 7 B 填充结构在 ouroboros 0.15→0.16 的修复对比",
+      "replicas": [
+        {
+          "label": "0.15 / [u8;16]",
+          "role": "强转字节数组触发 UB",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "tag: u8 (1 B)", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "7 B uninit pad", "state": "conflict"},
+            {"idx": 3, "term": 8, "cmd": "val: u64 (8 B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "0.16+ 修复",
+          "role": "[MaybeUninit<u8>; 16]",
+          "icon": "server",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "tag: u8 (init)", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "7 B MaybeUninit", "state": "committed"},
+            {"idx": 3, "term": 8, "cmd": "val: u64 (init)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "0.15 用 'static 替 'this 在 Drop 时违背 Miri 别名；初版改 [u8; N] 又让 7 B 填充触发未初始化读 UB，最终改 MaybeUninit 数组"
+    },
+    {
+      "label": "(b) pin-project-lite#100：project_replace 移出非固定字段与 PinnedDrop 析构冲突",
+      "replicas": [
+        {
+          "label": "0.2.18 漏洞",
+          "role": "两者同时编译通过",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "移出 unpinned 字段", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "原位覆写 replacement", "state": "committed"},
+            {"idx": 3, "term": 3, "cmd": "PinnedDrop 访缺损值", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "0.2.19 修复",
+          "role": "28b0bbd 拦截",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "解析 project_replace", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "检测到 PinnedDrop", "state": "committed"},
+            {"idx": 3, "term": 3, "cmd": "宏匹配硬报错阻断", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "project_replace 按值搬走非 #[pin] 字段，与假设完整 Self 的 PinnedDrop 互斥；0.2.19 修复并撤回受影响旧版"
+    }
+  ],
+  "note": "来源：RUSTSEC-2023-0042、taiki-e/pin-project-lite#100 (2026-12) 与 calc/12.py 填充算例。"
+}

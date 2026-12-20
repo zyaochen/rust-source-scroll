@@ -1,0 +1,33 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "Rust 抽象机 UB 四维约束圈与高频叠加故障区",
+  "subtitle": "跨过 unsafe 块后，指针与布局代码必须同时落在四类约束交集之内，破任一圈即触发未定义行为",
+  "badge": "UB 边界",
+  "width": 1140,
+  "body_height": 470,
+  "nodes": [
+    {"id": "val", "label": "值有效性", "tag": "bool/char/非空", "angle": -90, "tone": "red", "icon": "crash"},
+    {"id": "init", "label": "初始化/填充", "tag": "禁读 uninit/pad", "angle": -18, "tone": "amber", "icon": "server"},
+    {"id": "align", "label": "对齐与边界", "tag": "align / <=isize::MAX", "angle": 54, "tone": "blue", "icon": "server"},
+    {"id": "prov", "label": "来源与别名", "tag": "Provenance / noalias", "angle": 126, "tone": "purple", "icon": "crown"},
+    {"id": "hot", "label": "零拷贝强转", "tag": "transmute / &*ptr", "angle": 198, "tone": "red", "icon": "crash"}
+  ],
+  "groups": [
+    {"label": "位模式合法集（Validity + Init）", "members": ["val", "init", "hot"], "tone": "red"},
+    {"label": "指针可解引用集（Align + Provenance）", "members": ["align", "prov", "hot"], "tone": "blue"}
+  ],
+  "edges": [
+    {"from": "val", "to": "init", "label": "mem::uninitialized 双破", "tone": "red", "curve": 14},
+    {"from": "init", "to": "align", "label": "repr(C) 填充字节外泄", "tone": "amber", "dashed": true, "curve": 14},
+    {"from": "align", "to": "prov", "label": "packed 误铸 &mut", "tone": "purple", "curve": 14}
+  ],
+  "side_notes": [
+    {
+      "title": "叠加引爆点",
+      "text": "裸写 transmute::<&T, &[u8]>() 同时撞上四道墙：repr(Rust) 无保证、填充字节未初始化、对齐易违背、且 const 语义禁丢来源（RUSTSEC-2021-0120 / 2026-0134）。",
+      "tone": "red"
+    }
+  ],
+  "note": "来源：Rust Reference Behavior considered undefined（r[undefined.*] @1.91.1）。"
+}

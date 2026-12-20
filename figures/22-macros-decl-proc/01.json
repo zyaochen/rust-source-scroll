@@ -1,0 +1,53 @@
+{
+  "type": "evolution_chain",
+  "title": "Rust 宏系统十年演进：从文本规则到令牌流过程宏",
+  "subtitle": "放弃绑定内部 AST 的编译器插件，转向稳定 TokenStream 桥接与按 Edition 演进的片段语法",
+  "badge": "演进链",
+  "cols": 3,
+  "steps": [
+    {
+      "era": "Rust 1.0 (2015)",
+      "title": "macro_rules! 与插件时代",
+      "problem": "语法扩展绑定 rustc 内部 AST，跨版本频繁破坏",
+      "breakthrough": "稳定声明宏半透明卫生性与 NFA 匹配，零编译税",
+      "new_pain": "serde 与 diesel 仍被迫滞留 Nightly 编译器插件",
+      "tone": "slate"
+    },
+    {
+      "era": "Rust 1.15 → 1.30",
+      "title": "Macros 1.1 与三类过程宏",
+      "problem": "稳定版缺乏自定义 #[derive] 与属性级代码生成",
+      "breakthrough": "RFC 1681/1566 稳定 TokenStream 接口与三类过程宏",
+      "new_pain": "1.30 仅项级可用函数宏；缺卫生性与冷构建串行税",
+      "tone": "blue"
+    },
+    {
+      "era": "Rust 1.45 → 1.91",
+      "title": "全位置展开与 Edition 护栏",
+      "problem": "表达式位缺函数过程宏，新语法破坏旧片段匹配",
+      "breakthrough": "1.45 稳定全位置与 mixed_site；Ed 2024 拆 expr_2021",
+      "new_pain": "展开膨胀与无沙箱执行推动 -Zmacro-stats 与 Wasm 探索",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "生态三件套路线",
+      "detail": "proc-macro2 / syn / quote 解耦编译器句柄，支撑单测与 IDE",
+      "tone": "teal"
+    },
+    {
+      "title": "隔离与可观测路线",
+      "detail": "rust-analyzer 用 proc-macro-srv 隔离崩溃；-Zmacro-stats 量化展开",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心权衡",
+      "text": "以 TokenStream 换取跨十年稳定 ABI，代价是每个过程宏 crate 都需经 syn 重新解析 Rust 语法。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：RFC 1681 / RFC 1566 / Rust 1.15、1.30、1.45 发布说明 / Edition 2024 指南 / Rust 1.91.1 rustc_expand。"
+}

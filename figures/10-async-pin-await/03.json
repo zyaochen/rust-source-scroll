@@ -1,0 +1,28 @@
+{
+  "type": "state_machine",
+  "title": "MIR 协程五态迁移：未启动、挂起态、完成态与毒化态",
+  "subtitle": "StateTransform 固定预留 0/1/2 三态，K 个 await 点占 3..3+K；完成或展开后再次 poll 直接 panic",
+  "badge": "状态机",
+  "width": 1160,
+  "row_height": 176,
+  "states": [
+    {"id": "unresumed", "label": "UNRESUMED (0)", "sub": "仅存 upvars，尚未执行函数体", "row": 0, "col": 0, "tone": "blue", "icon": "clock"},
+    {"id": "suspend0", "label": "Suspend0 (3)", "sub": "挂起于第 1 个 .await，存 __awaitee", "row": 0, "col": 1, "tone": "amber", "icon": "server"},
+    {"id": "suspend1", "label": "Suspend1 (4)", "sub": "挂起于第 2 个 .await，复用变体区", "row": 0, "col": 2, "tone": "teal", "icon": "server"},
+    {"id": "returned", "label": "RETURNED (1)", "sub": "已返回 Ready(val)，drop 无动作", "row": 1, "col": 2, "tone": "green", "icon": "crown"},
+    {"id": "poisoned", "label": "POISONED (2)", "sub": "poll 期间发生 panic 展开置位", "row": 1, "col": 1, "tone": "red", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "unresumed", "to": "suspend0", "label": "首次 poll -> yield ()", "tone": "blue", "curve": -16},
+    {"from": "suspend0", "to": "suspend1", "label": "唤醒恢复 -> 下个 yield", "tone": "amber", "curve": -16},
+    {"from": "suspend1", "to": "returned", "label": "return val -> Ready", "tone": "green", "curve": 22},
+    {"from": "suspend0", "to": "poisoned", "label": "panic 跳转 unwind 块", "tone": "red", "curve": 16},
+    {"from": "suspend1", "to": "poisoned", "label": "panic 跳转 unwind 块", "tone": "red", "style": "dashed", "curve": -20}
+  ],
+  "guards_title": "StateTransform 两条运行期守卫（rustc_mir_transform/src/coroutine.rs @1.91.1）",
+  "guards": [
+    "重入即崩溃：对 RETURNED (1) 或 POISONED (2) 再次调用 poll()，直接命中 ResumedAfterReturn / ResumedAfterPanic panic 块",
+    "按态析构：drop glue 对判别式分派——态 0 仅析构 upvars，态 3..N 析构当前挂起点存活局部，态 1/2 为空操作；K <= 253 时判别式占 1 B（u8），K >= 254 升为 2 B（u16）"
+  ],
+  "note": "RS-10 第 2 章：MIR 协程固定状态编号、unwind 毒化与按态析构规则。"
+}

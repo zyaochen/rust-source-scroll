@@ -1,0 +1,79 @@
+{
+  "type": "log_tape",
+  "title": "百万节点图与 64 KiB MCU 场景下的容器体积开销对比",
+  "subtitle": "每节点多 8 B 借用计数在大规模图与嵌入式 64 KiB SRAM 下都会显著放大",
+  "badge": "体积剖面",
+  "width": 1160,
+  "panels": [
+    {
+      "label": "(a) 64 位 1,000,000 个 u64(8 B) / u8(1 B) 节点总内存对比",
+      "replicas": [
+        {
+          "label": "Cell / GhostCell",
+          "role": "u64: 7.6 MiB",
+          "icon": "crown",
+          "tone": "green",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "u8: 1.0MiB", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "u64: 7.6MiB", "state": "committed"},
+            {"idx": 3, "term": 1, "cmd": "64B: 61.0MiB", "state": "committed"}
+          ]
+        },
+        {
+          "label": "RefCell (默认)",
+          "role": "+100% / +1500%",
+          "icon": "server",
+          "tone": "amber",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "u8: 15.3MiB", "state": "conflict"},
+            {"idx": 2, "term": 1, "cmd": "u64: 15.3MiB", "state": "pending"},
+            {"idx": 3, "term": 1, "cmd": "64B: 68.7MiB", "state": "pending"}
+          ]
+        },
+        {
+          "label": "RefCell (debug)",
+          "role": "u64: +200%",
+          "icon": "server",
+          "tone": "red",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "isize 8B", "state": "conflict"},
+            {"idx": 2, "term": 1, "cmd": "Loc 8B", "state": "conflict"},
+            {"idx": 3, "term": 1, "cmd": "u64: 22.9MiB", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "GhostCell 通过编译期 GhostToken<'id> 共享权限，100 万 u64 节点比 RefCell 省 7.6 MiB 且零运行期分支"
+    },
+    {
+      "label": "(b) Tock 32 位 Cortex-M4（64 KiB SRAM）64 组驱动胶囊状态内存",
+      "replicas": [
+        {
+          "label": "Tock Cell+Take",
+          "role": "16 B/胶囊",
+          "icon": "crown",
+          "tone": "green",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "State 1B", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "Opt 4B", "state": "committed"},
+            {"idx": 3, "term": 1, "cmd": "Take 8B", "state": "committed"},
+            {"idx": 4, "term": 1, "cmd": "总 1.0KiB", "state": "committed"}
+          ]
+        },
+        {
+          "label": "全量 RefCell",
+          "role": "28 B(+75%)",
+          "icon": "server",
+          "tone": "red",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "State 8B", "state": "conflict"},
+            {"idx": 2, "term": 1, "cmd": "Opt 8B", "state": "conflict"},
+            {"idx": 3, "term": 1, "cmd": "Buf 12B", "state": "conflict"},
+            {"idx": 4, "term": 1, "cmd": "总 1.8KiB", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "TakeCell 利用 Option<&mut [u8]> 空指针 niche 省去标签与 isize 计数，重入返 None 且不引 panic 代码体积"
+    }
+  ],
+  "note": "来源：calc/15.py 复算与 Tock SOSP 2017 Figure 7 / tock_cells 源码。"
+}

@@ -1,0 +1,57 @@
+{
+  "type": "matrix_diff",
+  "title": "build.rs 与过程宏在构建图里的边界对照",
+  "subtitle": "两者皆在编译宿主机执行任意 Rust 代码，但输入对象、产物缓存与生态职责完全不同",
+  "badge": "构建边界",
+  "width": 1140,
+  "name_col_width": 190,
+  "name_col_title": "机制维度",
+  "columns": ["build.rs 构建脚本", "proc-macro 过程宏（详 RS-22）", "纯 Rust 库 + 声明宏"],
+  "rows": [
+    {
+      "name": "执行时机与输入",
+      "subtitle": "Cargo 调度阶段",
+      "badge": "先于 rustc",
+      "tone": "blue",
+      "cells": [
+        "在编译本包前运行独立可执行文件；读环境变量、磁盘文件与 C 工具链",
+        "rustc 前端解析期动态加载宿主 dylib；仅接收 TokenStream 词法流",
+        "编译期规则替换与类型检查；无宿主机进程或磁盘 I/O"
+      ]
+    },
+    {
+      "name": "典型产物与协议",
+      "subtitle": "缓存与增量",
+      "badge": "OUT_DIR",
+      "tone": "green",
+      "cells": [
+        "写入 OUT_DIR + stdout 发 cargo::rerun-if-changed / rustc-link-lib（1.77+ 双冒号）",
+        "返回展开后的 TokenStream；自带 syn/quote 宿主机依赖树编译耗时",
+        "零外部脚本依赖；rustc 增量查询与 rust-analyzer 原生高效缓存"
+      ]
+    },
+    {
+      "name": "唯一性与隔离",
+      "subtitle": "Resolver 约束",
+      "badge": "links 锁",
+      "tone": "purple",
+      "cells": [
+        "支持 package.links 强制原生 C 库全局唯一，防符号冲突",
+        "Resolver v2+ 自动与 target 特性隔离，避免把 std 污染进 no_std 目标",
+        "受标准 SemVer 兼容合并约束，同主版本单份编译"
+      ]
+    },
+    {
+      "name": "供应链风险面",
+      "subtitle": "安全边界",
+      "badge": "高危审计",
+      "tone": "red",
+      "cells": [
+        "无沙箱：2023-08 恶意 typosquat crate 借 build.rs 在编译期窃取主机信息",
+        "同样在宿主机无沙箱执行任意代码，cargo check 阶段即会触发",
+        "仅运行期受影响；仍需防运行时窃密（如 2025-09 faster_log）"
+      ]
+    }
+  ],
+  "note": "来源：The Cargo Book Build Scripts、Inside Rust 2023-09-01 Postmortem、Rust Blog 2025-09-24。"
+}

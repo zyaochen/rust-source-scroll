@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "Oxide Futurelock 时序：select 停轮询却不析构致锁死",
+  "subtitle": "同一任务借 &mut 在 select! 中轮询 Future A 与 B，B 获胜后于分支内 await 同一公平锁，未析构的 A 永久卡死队头",
+  "badge": "事故时序",
+  "width": 1140,
+  "lane_height": 112,
+  "nodes": [
+    {"id": "task", "label": "Single Task", "role": "tokio::select! 宿主", "tone": "blue", "icon": "crown"},
+    {"id": "futa", "label": "Future A (&mut)", "role": "等公平 Mutex / 通道", "tone": "amber", "icon": "clock"},
+    {"id": "futb", "label": "Future B / 分支体", "role": "sleep 胜出后再抢锁", "tone": "red", "icon": "crash"},
+    {"id": "mtx", "label": "Fair Mutex", "role": "FIFO 等待队列", "tone": "teal", "icon": "server"}
+  ],
+  "events": [
+    {"node": "futa", "t": 5.3, "t2": 9.8, "kind": "gc_pause", "label": "停止被 poll 且未 Drop", "pos": "above", "tone": "amber"},
+    {"node": "mtx", "t": 6.4, "kind": "dot", "label": "释放锁并唤醒队头 A", "tone": "teal"},
+    {"node": "futb", "t": 9.6, "kind": "crash", "label": "永久阻塞（Futurelock）", "tone": "red"}
+  ],
+  "messages": [
+    {"from": "task", "to": "futa", "t1": 0.6, "t2": 1.6, "label": "select! 首次 poll(&mut A)", "mono": true, "tone": "blue"},
+    {"from": "futa", "to": "mtx", "t1": 1.8, "t2": 2.8, "label": "登记 FIFO 队头 #1", "tone": "amber"},
+    {"from": "futb", "to": "task", "t1": 3.4, "t2": 4.4, "label": "sleep Ready -> 进 B 分支", "tone": "red"},
+    {"from": "task", "to": "futb", "t1": 5.0, "t2": 6.0, "label": "分支体 .await 申请同锁", "tone": "red"},
+    {"from": "futb", "to": "mtx", "t1": 6.8, "t2": 7.8, "label": "排在队尾 #2 等 A 释放", "tone": "red"},
+    {"from": "mtx", "to": "futa", "t1": 8.0, "t2": 9.0, "label": "wake(A) 但 Task 卡在 B", "mono": true, "tone": "amber", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "task", "t": 7.5, "text": "与取消（Drop）相反，Futurelock 源于「既不推进也不析构」；独立并发工作改为独立 tokio::spawn 可根除（Oxide RFD 609）。", "side": "bottom", "tone": "red"}
+  ],
+  "note": "RS-10 第 5 章：来源 Oxide RFD 609 (oxidecomputer/omicron#9259) 复盘机制。"
+}

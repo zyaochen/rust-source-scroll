@@ -1,0 +1,73 @@
+{
+  "type": "matrix_diff",
+  "title": "循环、迭代器链、dyn Fn 与 let-else 横向对照",
+  "subtitle": "零开销只对静态单态化路径成立；一旦引入动态擦除或低效外部迭代，代价立刻显形",
+  "badge": "横向对照",
+  "width": 1140,
+  "name_col_width": 196,
+  "name_col_title": "抽象形态",
+  "columns": ["内存与分派机制", "LLVM 优化上限", "10M 调用 / 基准口径", "典型失效边界"],
+  "rows": [
+    {
+      "name": "静态迭代器 + ZST 闭包",
+      "subtitle": "iter().map().filter()",
+      "badge": "零开销主角",
+      "tone": "green",
+      "cells": [
+        "16 B 栈态，无堆分配与虚表",
+        "跨层内联、去边界检查、4 路 SIMD",
+        "2.5 ms (0.25 ns/op) / Book 19.23 ms",
+        "跨 Crate 缺 #[inline] 或链过深撑爆 IR"
+      ]
+    },
+    {
+      "name": "内部迭代 try_fold",
+      "subtitle": "for_each / fold / count",
+      "badge": "高吞吐",
+      "tone": "blue",
+      "cells": [
+        "段首检查一次，内层直调闭包",
+        "Filter::count 自动改写无分支加法",
+        "4 段 Chain 状态检查降 75.0%",
+        "过度嵌套 try_fold 拖慢编译（PR #72139 -2.0%）"
+      ]
+    },
+    {
+      "name": "手写 for 索引循环",
+      "subtitle": "for i in 0..len",
+      "badge": "基准对照",
+      "tone": "amber",
+      "cells": [
+        "仅循环寄存器，零适配器包装",
+        "可能残留索引越界检查分支",
+        "8.0 ms (0.80 ns/op) / Book 19.62 ms",
+        "复杂下标难以消除 panic 分支与切片重算"
+      ]
+    },
+    {
+      "name": "动态擦除 Box<dyn Fn>",
+      "subtitle": "Trait Object 间接调用",
+      "badge": "有开销",
+      "tone": "red",
+      "cells": [
+        "16 B 胖指针 + 8–80 B 堆环境",
+        "vtable 阻断内联与向量化",
+        "35.0 ms (3.50 ns/op，14.0× 慢于 SIMD)",
+        "热循环内频繁间调直接吞噬 CPU 预算"
+      ]
+    },
+    {
+      "name": "let-else 卫语句",
+      "subtitle": "Rust 1.65 / RFC 3137",
+      "badge": "扁平控制流",
+      "tone": "purple",
+      "cells": [
+        "MIR 先降级 else(!)，绑定落外层",
+        "与 match 等价零额外分支，早析构临时值",
+        "编译期消去右侧缩进与锁临时延长坑",
+        "else 块必须发散（return/break/panic）"
+      ]
+    }
+  ],
+  "note": "来源：Rust Book 13.4、PR #72139、RFC 3137、rustc_mir_build/src/builder/block.rs @1.91.1 与 calc/09.py。"
+}

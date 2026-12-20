@@ -1,0 +1,53 @@
+{
+  "type": "evolution_chain",
+  "title": "Rust 分配器十年演进：从默认 jemalloc 到 Allocator 稳定",
+  "subtitle": "从捆绑运行时到把分配策略拆成全局挂钩与按容器注入两层",
+  "badge": "演进链",
+  "cols": 3,
+  "steps": [
+    {
+      "era": "Rust 1.0–1.27",
+      "title": "默认捆绑 jemalloc",
+      "problem": "早期类 Erlang 运行时遗留，Unix 强制自带分配器",
+      "breakthrough": "多数多核负载下优于老旧系统 malloc",
+      "new_pain": "每份产物增约 300 KB，且 MSVC 走系统堆致跨平台割裂",
+      "tone": "slate"
+    },
+    {
+      "era": "Rust 1.28–1.32",
+      "title": "GlobalAlloc 与回归系统堆",
+      "problem": "此前无稳定方式切换分配器，难以移除 jemalloc",
+      "breakthrough": "1.28 稳定 #[global_allocator]；1.32 默认切回 System",
+      "new_pain": "全局仅允许一个无状态单例，无法按容器切 Arena",
+      "tone": "blue"
+    },
+    {
+      "era": "Rust 1.82–1.100",
+      "title": "Allocator API 核心稳定",
+      "problem": "RFC 1398 历经十年，1.91.1 源码仍为 Nightly #32838",
+      "breakthrough": "1.82 稳定 Box::new_uninit；1.100 经 PR #156882 稳定 Vec/Box 注入",
+      "new_pain": "HashMap/String 与 Box::pin_in 等扩展面仍待后续补齐",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "全局替换路线（GlobalAlloc）",
+      "detail": "一行 #[global_allocator] 接管整进程，零侵入替换 musl/glibc 碎片与锁争用",
+      "tone": "teal"
+    },
+    {
+      "title": "按容器注入路线（Allocator）",
+      "detail": "Vec<T, A> 与 Box<T, A> 持有状态化 Arena/Bump，释放时整块回收",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "版本口径",
+      "text": "本书源码基线为 Rust 1.91.1（allocator_api 仍标记 unstable）；核心 MVP 已于 2026-11 随 Rust 1.100 稳定。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：Rust 1.28 / 1.32 / 1.82 / 1.100 release notes、RFC 1974 与 RFC 1398。"
+}

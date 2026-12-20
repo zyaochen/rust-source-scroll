@@ -1,0 +1,27 @@
+{
+  "type": "state_machine",
+  "title": "ArcInner 状态机：weak 置 MAX 锁死并发降级",
+  "subtitle": "is_unique / get_mut 借 usize::MAX 哨兵短暂封锁 downgrade，防读强计数期间冒出新强引用",
+  "badge": "状态机涂鸦",
+  "row_height": 170,
+  "states": [
+    {"id": "init", "label": "Cyclic Init", "sub": "strong=0, weak>=1 (new_cyclic)", "row": 0, "col": 0, "tone": "amber", "icon": "clock"},
+    {"id": "live", "label": "Live Shared", "sub": "strong>=1, weak>=1 正常共享", "row": 0, "col": 1, "tone": "blue", "icon": "server"},
+    {"id": "locked", "label": "Weak Locked", "sub": "weak=usize::MAX 阻断 downgrade", "row": 0, "col": 2, "tone": "purple", "icon": "crown"},
+    {"id": "zombie", "label": "Data Dropped", "sub": "strong=0, weak>=1 仅剩堆壳", "row": 1, "col": 1, "tone": "red", "icon": "crash"},
+    {"id": "freed", "label": "Deallocated", "sub": "strong=0, weak=0 归还分配器", "row": 1, "col": 2, "tone": "green", "icon": "server"}
+  ],
+  "transitions": [
+    {"from": "init", "to": "live", "label": "ptr::write + strong+=1 (Rel)", "tone": "blue", "curve": -16},
+    {"from": "live", "to": "locked", "label": "is_unique: CAS weak 1->MAX", "tone": "purple", "curve": -22},
+    {"from": "locked", "to": "live", "label": "读 strong(Acq) 后 store weak=1", "tone": "green", "curve": 24},
+    {"from": "live", "to": "zombie", "label": "末次 Arc::drop -> drop_in_place", "tone": "red", "curve": -16},
+    {"from": "zombie", "to": "freed", "label": "末次 Weak::drop -> deallocate", "tone": "green", "curve": -16}
+  ],
+  "guards_title": "并发协议护栏（Arc Weak Lock Guards）",
+  "guards": [
+    "downgrade 见 weak == usize::MAX 时执行 spin_loop() 等待，绝不越过临界窗口造出可升级的 Weak",
+    "Weak::upgrade 用 strong.fetch_update(Acq, Relx) 拒绝 0->1 复活，防止已析构数据复活"
+  ],
+  "note": "来源：Rust 1.91.1 library/alloc/src/sync.rs (new_cyclic_in, is_unique, downgrade, Weak::upgrade)"
+}

@@ -1,0 +1,67 @@
+{
+  "type": "log_tape",
+  "title": "原子类型与缓存行对齐：8 个裸计数器挤进同一 64 B 行",
+  "subtitle": "对照紧凑排布的伪共享碰撞与 #[repr(align(64))] 独占缓存行隔离",
+  "badge": "布局剖面",
+  "panels": [
+    {
+      "label": "(a) 未填充数组 [AtomicU64; 8]：512 B 放 64 个计数器，每 8 个共享同一 64 B 缓存行",
+      "replicas": [
+        {
+          "label": "Cache Line #0",
+          "role": "64 B 共享行",
+          "icon": "server",
+          "tone": "red",
+          "commit_idx": 0,
+          "entries": [
+            {"idx": 0, "term": 8, "cmd": "C0 (Core0写)", "state": "conflict"},
+            {"idx": 1, "term": 8, "cmd": "C1 (Core1读)", "state": "conflict"},
+            {"idx": 2, "term": 8, "cmd": "C2 (Core2写)", "state": "conflict"},
+            {"idx": 3, "term": 8, "cmd": "C3..C7 (40 B)", "state": "pending"}
+          ]
+        },
+        {
+          "label": "混合粒度 UB",
+          "role": "AtomicU16 强转 U8",
+          "icon": "crash",
+          "tone": "amber",
+          "commit_idx": 0,
+          "entries": [
+            {"idx": 0, "term": 1, "cmd": "Byte0 (U8写)", "state": "conflict"},
+            {"idx": 1, "term": 1, "cmd": "Byte1 (U16写)", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "Core0 写 C0 触发 MESI 独占失效，令 Core1 读 C1 从 0.25–0.35 ns/op 恶化至 0.50–3.00 ns/op；混合宽度未同步访问直接构成 UB"
+    },
+    {
+      "label": "(b) #[repr(align(64))] 隔离（或 128 B 避双行预取）：64 个计数器占 4,096 B / 8,192 B",
+      "replicas": [
+        {
+          "label": "Cache Line #0",
+          "role": "Core 0 独占",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 0, "term": 8, "cmd": "C0: AtomicU64", "state": "committed"},
+            {"idx": 1, "term": 56, "cmd": "56 B 填充空区", "state": "empty"}
+          ]
+        },
+        {
+          "label": "Cache Line #1",
+          "role": "Core 1 独占",
+          "icon": "crown",
+          "tone": "blue",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 0, "term": 8, "cmd": "C1: AtomicU64", "state": "committed"},
+            {"idx": 1, "term": 56, "cmd": "56 B 填充空区", "state": "empty"}
+          ]
+        }
+      ],
+      "callout": "以 8.0x（64 B）或 16.0x（128 B）内存换取零缓存行乒乓，Core1 读延迟回落至单核基线 0.30 ns/op"
+    }
+  ],
+  "note": "来源：calc/14.py 输出、core/src/sync/atomic.rs @1.91.1 与 Mara Bos Ch.7 基准。"
+}

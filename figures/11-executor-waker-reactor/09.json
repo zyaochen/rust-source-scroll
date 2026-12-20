@@ -1,0 +1,25 @@
+{
+  "type": "decision_tree",
+  "title": "Rust 异步任务卡死与尾延迟尖刺排障决策树",
+  "subtitle": "先看 Worker CPU 与 RuntimeMetrics 唤醒指纹，再沿阻塞、唤醒风暴或漏注册分叉定位",
+  "badge": "排障决策",
+  "width": 1160,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "Worker CPU 是否逼近 100% 或 mean_poll_time > 1 ms？"},
+    {"id": "o_block", "kind": "recommend", "label": "长 poll / 同步阻塞或自旋饿死", "detail": "perf 抓热点；>100 µs 计算迁 rayon，同步 I/O 迁 spawn_blocking，禁写裸自唤醒", "tone": "amber"},
+    {"id": "q2", "kind": "question", "label": "worker_park_count 激增且 noop/park > 0.30？"},
+    {"id": "o_lifo", "kind": "recommend", "label": "调度器无效唤醒风暴（如 Tokio 1.51–1.52.1）", "detail": "核对 tokio 版本与 #8065 特征；升级 >=1.52.2 或检查频繁跨核 spawn", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "CPU 闲置但任务持续 Pending、FD 缓涨？"},
+    {"id": "o_wake", "kind": "recommend", "label": "Waker 丢失或 EPOLLET 漏读至 WouldBlock", "detail": "用 tokio-console 查 idle 任务；手写 Future 补 clone_from，mio 循环读到 WouldBlock", "tone": "green"},
+    {"id": "warn", "kind": "antipattern", "label": "高危反模式：命中已撤回版本（tokio 1.54.0）", "detail": "RUSTSEC-2026-0384 Interval 与时间驱动竞态触发安全代码 UAF，须立升 >=1.54.1", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_block", "label": "是（高忙时/长 poll）", "tone": "amber"},
+    {"from": "q1", "to": "q2", "label": "否", "tone": "blue"},
+    {"from": "q2", "to": "o_lifo", "label": "是（空转唤醒）", "tone": "blue"},
+    {"from": "q2", "to": "q3", "label": "否", "tone": "green"},
+    {"from": "q3", "to": "o_wake", "label": "是（永久休眠）", "tone": "green"},
+    {"from": "q3", "to": "warn", "label": "伴随崩溃/断言失败", "tone": "red"}
+  ],
+  "note": "来源：Tokio #8065、RUSTSEC-2026-0384、tokio#5223、Alice Ryhl（2020）与第 5 章案例。"
+}

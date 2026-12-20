@@ -1,0 +1,32 @@
+{
+  "type": "state_machine",
+  "title": "rustc 定点宏展开：占位收集、解析重试与折半止损",
+  "subtitle": "MacroExpander::fully_expand_fragment 与 Resolver 交替推进，直到队列清空或进入强制恢复",
+  "badge": "展开状态机",
+  "width": 1180,
+  "row_height": 210,
+  "states": [
+    {"id": "collect", "label": "Collect 占位收集", "sub": "遍历 AstFragment，替换宏为占位 NodeId", "row": 0, "col": 0, "tone": "blue", "icon": "server"},
+    {"id": "resolve", "label": "Resolve 路径解析", "sub": "resolve_imports + 查文本/路径双作用域", "row": 0, "col": 1, "tone": "teal", "icon": "clock"},
+    {"id": "expand", "label": "Expand 执行展开", "sub": "运行 NFA 或 RPC 桥，解析为目标 AstFragment", "row": 0, "col": 2, "tone": "green", "icon": "crown"},
+    {"id": "retry", "label": "Retry 挂起队列", "sub": "Indeterminate 或 Retry 暂存，待下轮重试", "row": 1, "col": 1, "tone": "amber", "icon": "zzz"},
+    {"id": "force", "label": "Force / Limit 恢复", "sub": "零进展强报错或深度 > 128 触发折半限深", "row": 1, "col": 2, "tone": "red", "icon": "crash"},
+    {"id": "splice", "label": "Placeholder 回填", "sub": "按深度倒序把展开片段插回原 AST 树", "row": 1, "col": 0, "tone": "purple", "icon": "server"}
+  ],
+  "transitions": [
+    {"from": "collect", "to": "resolve", "label": "入队 Invocation", "tone": "blue", "curve": -16},
+    {"from": "resolve", "to": "expand", "label": "命中宏定义", "tone": "green", "curve": -16},
+    {"from": "resolve", "to": "retry", "label": "Indeterminate", "tone": "amber", "curve": 58},
+    {"from": "retry", "to": "resolve", "label": "有进展重试", "tone": "teal", "curve": 58},
+    {"from": "retry", "to": "force", "label": "零进展 force=true", "tone": "red", "curve": -18},
+    {"from": "expand", "to": "force", "label": "depth > 128 折半", "tone": "red", "style": "dashed", "curve": 28},
+    {"from": "expand", "to": "collect", "label": "嵌套宏 -> 递归收集", "tone": "blue", "curve": 98},
+    {"from": "collect", "to": "splice", "label": "队列空 -> 回填 AST", "tone": "purple", "curve": 20}
+  ],
+  "guards_title": "Rust 1.91.1 展开护栏（rustc_expand/src/expand.rs）",
+  "guards": [
+    "默认 recursion_limit = 128，首次触顶建议 256 并按 128→64→32→…→0 逐次折半防诊断雪崩",
+    "AstFragmentKind 共 20 种：12 种支持宏展开，8 种（如 FieldDefs/Arms）仅允许属性标注"
+  ],
+  "note": "来源：compiler/rustc_expand/src/expand.rs @1.91.1 与 rustc_interface/src/limits.rs:38。"
+}

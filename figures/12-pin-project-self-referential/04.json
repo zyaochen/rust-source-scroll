@@ -1,0 +1,39 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "pin-project-lite 用四道编译期护栏锁死投影边界",
+  "subtitle": "零过程宏依赖，借私有 Unpin 代理、trait 冲突与 lint 拦截将四条结构化固定公理搬进类型检查",
+  "badge": "护栏边界",
+  "width": 1140,
+  "body_height": 470,
+  "nodes": [
+    {"id": "proj", "label": "self.project()", "tag": "安全投影入口", "angle": -90, "tone": "blue", "icon": "crown"},
+    {"id": "unpin", "label": "条件 Unpin", "tag": "仅绑 #[pin] 字段", "angle": -18, "tone": "green", "icon": "server"},
+    {"id": "drop", "label": "MustNotImplDrop", "tag": "禁裸 Drop", "angle": 54, "tone": "green", "icon": "server"},
+    {"id": "pack", "label": "not_repr_packed", "tag": "禁 packed 借用", "angle": 126, "tone": "amber", "icon": "clock"},
+    {"id": "repl", "label": "replace 互斥", "tag": "0.2.19 封堵 #100", "angle": 198, "tone": "red", "icon": "crash"}
+  ],
+  "groups": [
+    {"label": "结构化不变式护栏", "members": ["proj", "unpin", "drop"], "tone": "green"},
+    {"label": "内存布局与替换防线", "members": ["proj", "pack", "repl"], "tone": "amber"}
+  ],
+  "edges": [
+    {"from": "proj", "to": "unpin", "label": "封堵手动 impl Unpin", "tone": "green", "curve": 14},
+    {"from": "proj", "to": "drop", "label": "强制走 PinnedDrop", "tone": "green", "curve": -14},
+    {"from": "proj", "to": "pack", "label": "forbid unaligned_ref", "tone": "amber", "curve": 14},
+    {"from": "drop", "to": "repl", "label": "两者不可共存", "tone": "red", "dashed": true, "curve": 18}
+  ],
+  "side_notes": [
+    {
+      "title": "为何同时返回两类引用",
+      "text": "self.project() 一次解构出 #[pin] 字段的 Pin<&mut F> 与普通字段的 &mut U，绕过多次借用 self 的冲突。",
+      "tone": "blue"
+    },
+    {
+      "title": "0.2.19 安全补丁",
+      "text": "issue #100 修复前，project_replace 移出非固定字段后又触发 PinnedDrop；0.2.19 在宏匹配层硬拒绝二者同框。",
+      "tone": "red"
+    }
+  ],
+  "note": "来源：taiki-e/pin-project-lite src/lib.rs 与 issue #100 (commit 28b0bbd)。"
+}

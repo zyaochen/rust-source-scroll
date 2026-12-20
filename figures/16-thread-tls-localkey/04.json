@@ -1,0 +1,26 @@
+{
+  "type": "state_machine",
+  "title": "LazyStorage<T, ()> 三态机：先置 Destroyed 再析构防自重入 UB",
+  "subtitle": "非 Drop 类型借 DestroyedState<!> 在编译期裁掉 Destroyed 态；Drop 类型严格按单向状态流转",
+  "badge": "状态机涂鸦",
+  "row_height": 172,
+  "states": [
+    {"id": "uninit", "label": "Uninitialized", "sub": "MaybeUninit 未初始化，未挂析构", "row": 0, "col": 0, "tone": "slate", "icon": "clock"},
+    {"id": "alive", "label": "Alive", "sub": "热路径单次分支直返 *const T", "row": 0, "col": 1, "tone": "green", "icon": "crown"},
+    {"id": "destroyed", "label": "Destroyed(())", "sub": "已析构，后续访问一律返 null", "row": 1, "col": 1, "tone": "red", "icon": "crash"},
+    {"id": "abort", "label": "Process Abort", "sub": "Drop 展开 panic 触发 rtabort!", "row": 1, "col": 0, "tone": "red", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "uninit", "to": "alive", "label": "首次访问 init + register_dtor", "tone": "green", "curve": -20},
+    {"from": "alive", "to": "alive", "label": "热路径快返 / 递归 init 覆写旧值", "tone": "blue", "curve": -45},
+    {"from": "alive", "to": "destroyed", "label": "线程退出：先 replace 态再 drop", "tone": "amber", "curve": 28},
+    {"from": "destroyed", "to": "abort", "label": "Drop panic 触发 DtorUnwindGuard", "tone": "red", "style": "dashed", "curve": 22}
+  ],
+  "guards_title": "Rust 1.91.1 状态机不变量（native/lazy.rs）",
+  "guards": [
+    "析构前先执行 storage.state.replace(State::Destroyed(()))，阻断 Drop 内递归重入获取 &T 破坏 &mut T 独占性",
+    "初始化闭包若递归访问同一 key 且均完成，旧值会被 assume_init_drop() 清理且不重复注册析构",
+    "os.rs 路径无 State 字段，析构期间改把 OS TSD 槽置为哨兵地址 1（ptr::without_provenance_mut(1)）拦重入"
+  ],
+  "note": "来源：Rust 1.91.1 library/std/src/sys/thread_local/native/lazy.rs 与 os.rs。"
+}

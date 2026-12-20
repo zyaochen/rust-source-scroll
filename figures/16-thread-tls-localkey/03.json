@@ -1,0 +1,88 @@
+{
+  "type": "log_tape",
+  "title": "native 2×2 矩阵与 os.rs 内存剖面：const !Drop 省掉全部状态与堆块",
+  "subtitle": "以 64 位 Unix 为例对比 Cell<u64>（8 B）与 RefCell<Vec<u8>>（32 B）在四种槽位里的真实字节数",
+  "badge": "内存剖面",
+  "panels": [
+    {
+      "label": "(a) !Drop 类型 Cell<u64>（8 B）：const 直存原值 8 B，lazy 占 16 B，os.rs 退化堆盒 24 B",
+      "replicas": [
+        {
+          "label": "const !Drop",
+          "role": "直存 T = 8 B",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "Cell<u64> 8B", "state": "committed"}
+          ]
+        },
+        {
+          "label": "lazy !Drop",
+          "role": "LazyStorage<T,!> 16 B",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "State<!> 1B+7pad", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "MaybeUninit 8B", "state": "committed"}
+          ]
+        },
+        {
+          "label": "os.rs 回退",
+          "role": "TSD 8B + Heap 16B = 24B",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 2, "cmd": "TSD *ptr 8B", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "Heap value 8B", "state": "conflict"},
+            {"idx": 3, "term": 2, "cmd": "Heap key 4B+4pad", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "const + !Drop 零状态位、零填充、零堆分配；lazy 因 MaybeUninit 对齐多出 8 B（1 B 态 + 7 B 填充）"
+    },
+    {
+      "label": "(b) Drop 类型 RefCell<Vec<u8>>（32 B）：const/lazy 均占 40 B，区别在是否懒构造",
+      "replicas": [
+        {
+          "label": "const Drop",
+          "role": "EagerStorage = 40 B",
+          "icon": "blue",
+          "tone": "blue",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "State(3态) 1B+7pad", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "RefCell<Vec> 32B", "state": "committed"}
+          ]
+        },
+        {
+          "label": "lazy Drop",
+          "role": "LazyStorage<T,()> 40 B",
+          "icon": "server",
+          "tone": "teal",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "State<()> 1B+7pad", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "MaybeUninit 32B", "state": "committed"}
+          ]
+        },
+        {
+          "label": "os.rs 回退",
+          "role": "TSD 8B + Heap 40B = 48B",
+          "icon": "server",
+          "tone": "red",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 2, "cmd": "TSD *ptr 8B", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "Heap value 32B", "state": "conflict"},
+            {"idx": 3, "term": 2, "cmd": "Heap key 4B+4pad", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "os.rs 每线程首次访问须执行 Box::new(Value { value, key }) 堆分配并消耗 1 个 OS TLS key"
+    }
+  ],
+  "note": "来源：Rust 1.91.1 sys/thread_local/native/{mod,eager,lazy}.rs、os.rs 与 calc/16.py 布局复算。"
+}

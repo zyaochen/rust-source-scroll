@@ -1,0 +1,53 @@
+{
+  "type": "evolution_chain",
+  "title": "Rust 智能指针演进：从 1.0 计数基石到零拷贝压实",
+  "subtitle": "Rust 1.0 至 1.91.1 补齐内存序、破环构造、枚举 niche 与零分配空切片",
+  "badge": "演进链",
+  "cols": 3,
+  "steps": [
+    {
+      "era": "Rust 1.0–1.4",
+      "title": "计数基石与泄漏安全",
+      "problem": "安全代码可借 mem::forget 或引用环溢出计数触发 UAF",
+      "breakthrough": "RFC 1066 确立泄漏安全；1.4 稳定 Weak、get_mut 与 make_mut",
+      "new_pain": "Arc::get_mut 读强计数误用 Relaxed，潜伏内存序竞态",
+      "tone": "slate"
+    },
+    {
+      "era": "Rust 1.26–1.65",
+      "title": "显式泄漏、破环与压紧 Cow",
+      "problem": "自引用构造缺安全入口；Cow<str> 占 32 B 比 String 胖 1 字",
+      "breakthrough": "1.26 Box::leak、1.29 修 #51780、1.60 new_cyclic、1.65 PR #94075 压 Cow 至 24 B",
+      "new_pain": "多线程并发 try_unwrap 仍可能全员失败，无法保证唯一解包",
+      "tone": "amber"
+    },
+    {
+      "era": "Rust 1.70–1.91.1",
+      "title": "解包收口与静态空切片",
+      "problem": "大对象初始化绕栈拷贝、空 Arc<[T]> 反复分配与自定义分配器缺口",
+      "breakthrough": "1.70 into_inner、1.76 unwrap_or_clone、1.82 new_uninit、1.91 静态空切片",
+      "new_pain": "ThinBox (#92791) 与 allocator_api (#32838) 仍在 Nightly 演进",
+      "tone": "blue"
+    }
+  ],
+  "branches": [
+    {
+      "title": "去弱计数路线（triomphe）",
+      "detail": "省去 8 B weak 计数与 CAS 锁协议，配 ThinArc 压低胖指针栈宽",
+      "tone": "teal"
+    },
+    {
+      "title": "写时复制持久化路线（Ropey / Cow）",
+      "detail": "读多写少靠 Arc::make_mut 路径复制或 Cow<'_, str> 借用规避分配",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核对口径",
+      "text": "1.65 多变体 niche 优化 + 1.76 UsizeNoHighBit 让 std Cow<str> 稳落 24 B，旧文章 32 B 结论已过时。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：Rust 1.26/1.60/1.70/1.76/1.82 release notes、PR #94075 与 Rust 1.91.1 library/alloc/src/ 源码"
+}

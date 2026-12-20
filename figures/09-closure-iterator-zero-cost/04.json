@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "外部迭代 next() 逐项判空 vs 内部迭代 try_fold()",
+  "subtitle": "4 段 Chain 共 1,000,000 元素：for 循环需 4,000,000 次状态检查，try_fold 压至 1,000,004 次 (-75.0%)",
+  "badge": "时序对照",
+  "width": 1140,
+  "lane_height": 98,
+  "nodes": [
+    {"id": "caller", "label": "调用方循环", "role": "for / for_each", "tone": "blue", "icon": "crown"},
+    {"id": "chain", "label": "Chain<A, B>", "role": "a: Option<A>, b: Option<B>", "tone": "amber", "icon": "server"},
+    {"id": "slice", "label": "slice::Iter", "role": "底层连续切片", "tone": "green", "icon": "server"},
+    {"id": "fold", "label": "用户闭包 f", "role": "累加 / 过滤体", "tone": "purple", "icon": "clock"}
+  ],
+  "events": [
+    {"node": "chain", "t": 2.4, "kind": "dot", "label": "每元素重查 3 层 Option", "pos": "above", "tone": "red"},
+    {"node": "slice", "t": 7.6, "kind": "dot", "label": "单段紧凑循环零外层分支", "pos": "above", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "caller", "to": "chain", "t1": 0.6, "t2": 1.6, "label": "1. for -> Iterator::next()", "mono": true, "tone": "red"},
+    {"from": "chain", "to": "slice", "t1": 2.0, "t2": 3.0, "label": "2. self.a.is_some()? -> next()", "mono": true, "tone": "amber"},
+    {"from": "slice", "to": "caller", "t1": 3.3, "t2": 4.2, "label": "3. Some(x) 逐项返回", "mono": true, "tone": "amber", "dashed": true},
+    {"from": "caller", "to": "chain", "t1": 5.4, "t2": 6.4, "label": "4. for_each -> try_fold(f)", "mono": true, "tone": "blue"},
+    {"from": "chain", "to": "slice", "t1": 6.7, "t2": 7.6, "label": "5. 段首查 1 次 a/b -> a.try_fold(f)", "mono": true, "tone": "green"},
+    {"from": "slice", "to": "fold", "t1": 8.0, "t2": 9.2, "label": "6. 切片内连续直调 f(acc, x)", "mono": true, "tone": "purple"}
+  ],
+  "callouts": [
+    {"node": "fold", "t": 8.0, "text": "Read::bytes() PR #116651：单字节 next 每次查缓冲区，改写后 320 ms 降至 140 ms (-56.2%)。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "来源：library/core/src/iter/adapters/chain.rs @1.91.1、PR #116651 与 calc/09.py 输出。"
+}

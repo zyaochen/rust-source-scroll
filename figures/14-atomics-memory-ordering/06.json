@@ -1,0 +1,32 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "MESI 缓存行独占失效把相邻核拉进伪共享乒乓",
+  "subtitle": "仅修改 A[0] 仍强制夺取整条 64 B 缓存行 M 态，迫使只读 A[1] 的核心反复失效重载",
+  "badge": "缓存拓扑",
+  "body_height": 470,
+  "nodes": [
+    {"id": "c0", "label": "Core 0", "tag": "写 A[0] (M态)", "angle": -90, "tone": "red", "icon": "crown"},
+    {"id": "c1", "label": "Core 1", "tag": "读 A[1] (I态重载)", "angle": -18, "tone": "amber", "icon": "server"},
+    {"id": "c2", "label": "Core 2", "tag": "写 A[2] (抢M态)", "angle": 54, "tone": "red", "icon": "server"},
+    {"id": "c3", "label": "Core 3", "tag": "独立行 B (S态)", "angle": 126, "tone": "green", "icon": "server"},
+    {"id": "l3", "label": "LLC / Coherency", "tag": "总线仲裁", "angle": 198, "tone": "blue", "icon": "clock"}
+  ],
+  "groups": [
+    {"label": "同 64 B 缓存行冲突域（A[0..2]）", "members": ["c0", "c1", "c2"], "tone": "red"},
+    {"label": "64 B/128 B 独立缓存行域（B）", "members": ["c3", "l3"], "tone": "green"}
+  ],
+  "edges": [
+    {"from": "c0", "to": "c1", "label": "Invalidate 失效风暴", "tone": "red", "curve": 16},
+    {"from": "c2", "to": "c0", "label": "RFO 抢夺独占权", "tone": "amber", "dashed": true, "curve": 18},
+    {"from": "l3", "to": "c3", "label": "零失效稳态命中", "tone": "green", "curve": -16}
+  ],
+  "side_notes": [
+    {
+      "title": "实测代价",
+      "text": "10 亿次 load(Relaxed)：独享行 0.25–0.35 ns/op；同缓存行有写者时，旧 x86 涨 10.0x 至 3.00 ns/op，AMD 涨 2.6x 至 0.65 ns/op，M1 涨 1.4x 至 0.50 ns/op。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：Mara Bos Ch.7 (hardware.html) 与 calc/14.py 输出。"
+}

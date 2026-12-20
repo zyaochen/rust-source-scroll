@@ -1,0 +1,25 @@
+{
+  "type": "decision_tree",
+  "title": "依赖故障排查三问：先查锁与源，再查特性脚本",
+  "subtitle": "按构建断裂的物理边界分层定位，避免盲目 cargo update 扩大故障面",
+  "badge": "排障路由",
+  "width": 1140,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "故障发生在解算 / 拉包阶段，还是编译类型报错？"},
+    {"id": "q2", "kind": "question", "label": "是否出现 MSRV / 锁漂移，或源站下载 HTTP 失败？"},
+    {"id": "o_lock", "kind": "recommend", "label": "锁死 --locked 并核查 resolver = \"3\" + rust-version", "detail": "CI 禁用无锁构建；离线容灾切 cargo vendor + replace-with", "tone": "green"},
+    {"id": "q3", "kind": "question", "label": "cargo tree -d 是否暴露同库多主版本或多余特性？"},
+    {"id": "o_dup", "kind": "recommend", "label": "收口多版本依赖或开启 resolver = \"2\" 隔离宿主特性", "detail": "用 cargo tree -e features 定位特性传染源，移除互斥 feature", "tone": "blue"},
+    {"id": "o_audit", "kind": "recommend", "label": "审计 build.rs、yanked 版本与 cargo deny 门禁", "detail": "核对 Rust >= 1.71.1 防解包漏洞，拦截未审查依赖与外连脚本", "tone": "amber"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：CI 不提交应用 Cargo.lock 或全量 --all-features", "detail": "一次上游发版即可击穿 MSRV（见 RS-04）或把构建单元放大 2.94 倍", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "q2", "label": "解算 / 拉包失败", "tone": "green"},
+    {"from": "q1", "to": "q3", "label": "编译 / 链接失败", "tone": "blue"},
+    {"from": "q2", "to": "o_lock", "label": "MSRV / 锁 / CDN 中断", "tone": "green"},
+    {"from": "q2", "to": "o_audit", "label": "校验和 / 缓存异常", "tone": "amber"},
+    {"from": "q3", "to": "o_dup", "label": "存在重复版或特性污染", "tone": "blue"},
+    {"from": "q3", "to": "warn", "label": "盲目全量构建", "tone": "red"}
+  ],
+  "note": "来源：RS-21 第 2–5 章机制与公开事故总结、calc/21.py 输出。"
+}

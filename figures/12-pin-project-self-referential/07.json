@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "Stream::poll_next 与 UnixStream 的 Pin 契约分流",
+  "subtitle": "具体 I/O 资源实现 Unpin 可直接 Pin::new，async-stream 状态机须先 pin! 再经 TLS 槽交出元素",
+  "badge": "异步时序",
+  "width": 1140,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "caller", "label": "调用方任务", "role": "AsyncReadExt / StreamExt", "tone": "blue", "icon": "crown"},
+    {"id": "unix", "label": "UnixStream", "role": "Unpin (Arc<ScheduledIo>)", "tone": "green", "icon": "server"},
+    {"id": "astream", "label": "stream! 状态机", "role": "!Unpin 匿名 Future", "tone": "amber", "icon": "clock"},
+    {"id": "tls", "label": "线程局部槽", "role": "Option<T> 栈上指针", "tone": "purple", "icon": "server"}
+  ],
+  "events": [
+    {"node": "unix", "t": 1.8, "kind": "dot", "label": "Pin::new(&mut self) 零开销", "tone": "green"},
+    {"node": "astream", "t": 4.4, "kind": "dot", "label": "pin!(s) 锁定栈/任务槽", "tone": "amber"},
+    {"node": "tls", "t": 5.8, "kind": "dot", "label": "写入 Option::Some(item)", "tone": "purple"},
+    {"node": "caller", "t": 8.6, "kind": "dot", "label": "收到 Poll::Ready(Some(v))", "tone": "blue"}
+  ],
+  "messages": [
+    {"from": "caller", "to": "unix", "t1": 0.9, "t2": 1.8, "label": "read().await (要求 Unpin)", "mono": true, "tone": "green"},
+    {"from": "unix", "to": "caller", "t1": 2.3, "t2": 3.2, "label": "poll_read -> Ready(Ok(n))", "mono": true, "tone": "green"},
+    {"from": "caller", "to": "astream", "t1": 4.5, "t2": 5.4, "label": "poll_next(Pin<&mut Self>)", "mono": true, "tone": "amber"},
+    {"from": "astream", "to": "tls", "t1": 5.5, "t2": 6.4, "label": "yield -> sender.send(v)", "mono": true, "tone": "purple"},
+    {"from": "tls", "to": "caller", "t1": 7.0, "t2": 8.3, "label": "take() 取出值并清 TLS", "mono": true, "tone": "blue"}
+  ],
+  "callouts": [
+    {"node": "astream", "t": 6.6, "text": "单状态机收益：1,000 个元素在 poll_next 下产生 0 次逐项堆分配；盒装 async fn next 则触发 1,000 次分配（46.9 KiB）。", "side": "bottom", "tone": "blue"}
+  ],
+  "note": "来源：tokio::net::UnixStream 文档、tokio-rs/async-stream README、futures_core::Stream 与 calc/12.py。"
+}

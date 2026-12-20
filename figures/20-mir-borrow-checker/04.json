@@ -1,0 +1,29 @@
+{
+  "type": "spacetime",
+  "title": "mir_borrowck 四阶段时序：重编号、约束求解与三路数据流",
+  "subtitle": "从 cloned Body 到最终报错，NLL 与 Polonius 仅在第 3 阶段分叉，第 4 阶段复用数据流",
+  "badge": "执行时序",
+  "width": 1120,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "renum", "label": "1. Renumber", "role": "区域重编号", "tone": "slate", "icon": "server"},
+    {"id": "typeck", "label": "2. MIR Typeck", "role": "收集约束与活跃度", "tone": "blue", "icon": "crown"},
+    {"id": "solve", "label": "3. Region / Polonius", "role": "SCC 传播或图可达", "tone": "purple", "icon": "clock"},
+    {"id": "flow", "label": "4. Borrowck Dataflow", "role": "三路不动点 + RPO 报错", "tone": "green", "icon": "server"}
+  ],
+  "events": [
+    {"node": "renum", "t": 1.0, "kind": "dot", "label": "UniversalRegions + RegionVid", "tone": "slate"},
+    {"node": "typeck", "t": 3.4, "kind": "dot", "label": "MoveData + BorrowSet", "tone": "blue"},
+    {"node": "solve", "t": 5.8, "t2": 7.6, "kind": "gc_pause", "label": "NLL SCC 或 Polonius DFS", "pos": "above", "tone": "purple"},
+    {"node": "flow", "t": 9.4, "kind": "dot", "label": "Borrows/Uninits/EverInits", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "renum", "to": "typeck", "t1": 1.4, "t2": 2.6, "label": "fresh ReVar MIR", "mono": true, "tone": "blue"},
+    {"from": "typeck", "to": "solve", "t1": 4.0, "t2": 5.3, "label": "Outlives + LivenessValues", "mono": true, "tone": "purple"},
+    {"from": "solve", "to": "flow", "t1": 7.8, "t2": 8.9, "label": "borrows_out_of_scope / LiveLoans", "mono": true, "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "solve", "t": 6.7, "text": "-Zpolonius=next 在此处产出 LiveLoans 并写回 regioncx，复用下游全部诊断逻辑。", "side": "bottom", "tone": "purple"}
+  ],
+  "note": "来源：compiler/rustc_borrowck/src/lib.rs、nll.rs 与 dataflow.rs @1.91.1。"
+}

@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "过程宏阻断 Cargo 流水线与 IDE 独立进程隔离",
+  "subtitle": "上游 dylib 完整代码生成前下游无法启动，IDE 侧改由 proc-macro-srv 独立进程扛住崩溃",
+  "badge": "关键路径时序",
+  "width": 1140,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "dep", "label": "普通库 crate", "role": "支持流水线", "tone": "green", "icon": "server"},
+    {"id": "syn", "label": "proc-macro2/syn", "role": "宿主机 dylib 链", "tone": "amber", "icon": "clock"},
+    {"id": "app", "label": "业务 crate", "role": "下游消费者", "tone": "blue", "icon": "crown"},
+    {"id": "ra", "label": "rust-analyzer", "role": "Salsa + proc-macro-srv", "tone": "purple", "icon": "server"}
+  ],
+  "events": [
+    {"node": "dep", "t": 1.2, "kind": "dot", "label": "输出 .rmeta 即放行下游", "tone": "green"},
+    {"node": "syn", "t": 1.0, "t2": 5.8, "kind": "gc_pause", "label": "必须完成全量 LLVM Codegen + 链接 dylib", "pos": "above", "tone": "amber"},
+    {"node": "app", "t": 1.2, "t2": 5.8, "kind": "gc_pause", "label": "CPU 空洞：等待过程宏 dylib（cargo check 亦然）", "pos": "above", "tone": "red"},
+    {"node": "ra", "t": 8.4, "kind": "crash", "label": "坏宏 segfault 仅杀子进程，IDE 重启恢复", "tone": "purple"}
+  ],
+  "messages": [
+    {"from": "dep", "to": "app", "t1": 1.3, "t2": 2.0, "label": "常规库 .rmeta 提前到达", "mono": true, "tone": "green"},
+    {"from": "syn", "to": "app", "t1": 5.9, "t2": 6.7, "label": "libmy_derive.so 就绪 -> 启动展开", "mono": true, "tone": "amber"},
+    {"from": "app", "to": "ra", "t1": 7.0, "t2": 7.8, "label": "IPC 传 TokenTree 给 proc-macro-srv", "mono": true, "tone": "purple"},
+    {"from": "ra", "to": "app", "t1": 8.8, "t2": 9.5, "label": "Salsa 缓存命中 -> 仅重算受影响查询", "mono": true, "tone": "blue", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "syn", "t": 3.4, "text": "Feature Unification 陷阱：工作区任一 crate 开启 syn/full 都会把冷构建 dylib 税放大至 10 s+ 级。", "side": "bottom", "tone": "red"}
+  ],
+  "note": "来源：matklad Fast Rust Builds (2021)、rust-analyzer architecture.md、calc/22.py 模型。"
+}

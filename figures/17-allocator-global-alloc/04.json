@@ -1,0 +1,66 @@
+{
+  "type": "log_tape",
+  "title": "Box<T, A> 栈布局与 Windows 超对齐 Header 内存剖面",
+  "subtitle": "零大小 Global 保持 8 B 瘦指针；状态化分配器与超对齐各自引入显式字节税",
+  "badge": "布局剖面",
+  "panels": [
+    {
+      "label": "(a) 64 位下 Box<T, A> 与 Vec<T, A> 栈上字长对照",
+      "replicas": [
+        {
+          "label": "Box<u64>",
+          "role": "Global 为 ZST (0 B)",
+          "icon": "crown",
+          "tone": "blue",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "Unique 8 B", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "Opt<Box> 8 B", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Box<u64,&A>",
+          "role": "带引用分配器 16 B",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "Unique 8 B", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "&Bump 8 B", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Box<dyn T>",
+          "role": "胖指针 16 B",
+          "icon": "server",
+          "tone": "purple",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "data* 8 B", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "vtable* 8 B", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "100 万个 Box<u64> 指针：Global 占 7.6 MiB，携带 8 B &Bump 引用升至 15.3 MiB（+100.0%）"
+    },
+    {
+      "label": "(b) Windows System 对齐 > 16 B 时多申请 align 字节并前置 Header(*mut u8)",
+      "replicas": [
+        {
+          "label": "HeapAlloc块",
+          "role": "total = align + size",
+          "icon": "server",
+          "tone": "red",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "pad 偏移", "state": "conflict"},
+            {"idx": 2, "term": 1, "cmd": "Header(ptr) 8B", "state": "conflict"},
+            {"idx": 3, "term": 1, "cmd": "aligned 载荷", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "64 B 结构体按 64 B 缓存行对齐在 Windows System 实占 128 B（+100.0%）；按 4096 B 对齐实占 4160 B（+6400.0%）"
+    }
+  ],
+  "note": "来源：library/alloc/src/boxed.rs、library/std/src/sys/alloc/windows.rs @1.91.1 与 calc/17.py。"
+}

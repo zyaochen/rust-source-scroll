@@ -1,0 +1,29 @@
+{
+  "type": "state_machine",
+  "title": "MirPhase 六阶段状态迁徙与 CTFE/代码生成分叉",
+  "subtitle": "Rust 1.91.1 用 Steal<Body> 单次移交跨阶段 MIR，const 求值绝不走优化管线",
+  "badge": "阶段状态机",
+  "width": 1120,
+  "row_height": 176,
+  "states": [
+    {"id": "built", "label": "1. Built", "sub": "mir_built + const_qualif", "row": 0, "col": 0, "tone": "slate", "icon": "server"},
+    {"id": "an_init", "label": "2. Analysis(Initial)", "sub": "PromoteTemps → mir_borrowck", "row": 0, "col": 1, "tone": "blue", "icon": "crown"},
+    {"id": "an_post", "label": "3. Analysis(PostCleanup)", "sub": "CleanupPostBorrowck 清理假边", "row": 0, "col": 2, "tone": "teal", "icon": "server"},
+    {"id": "rt_init", "label": "4. Runtime(Initial)", "sub": "ElaborateDrops + StateTransform", "row": 1, "col": 0, "tone": "amber", "icon": "clock"},
+    {"id": "ctfe", "label": "CTFE 分叉", "sub": "mir_for_ctfe（零 MIR 优化）", "row": 1, "col": 1, "tone": "purple", "icon": "server"},
+    {"id": "rt_opt", "label": "5–6. Runtime(Optimized)", "sub": "43 槽优化管线 → LLVM IR", "row": 1, "col": 2, "tone": "green", "icon": "crown"}
+  ],
+  "transitions": [
+    {"from": "built", "to": "an_init", "label": "steal() + 常量提升", "tone": "blue", "curve": -18},
+    {"from": "an_init", "to": "an_post", "label": "借用检查通过后清理", "tone": "teal", "curve": -18},
+    {"from": "an_post", "to": "rt_init", "label": "降级 Drop 与协程", "tone": "amber", "curve": 24},
+    {"from": "rt_init", "to": "ctfe", "label": "const / static / const fn", "tone": "purple", "curve": -18},
+    {"from": "rt_init", "to": "rt_opt", "label": "PostCleanup + mir-opt-level=1/2", "tone": "green", "curve": 36}
+  ],
+  "guards_title": "Rust 1.91.1 MIR 管线硬不变量",
+  "guards": [
+    "Steal<Body> 强制单消费者移交：mir_borrowck 必须先于 mir_drops_elaborated_and_const_checked 的 steal() 完成",
+    "CTFE 隔离：const/static 从 mir_drops_elaborated_and_const_checked 直接入 mir_for_ctfe，跳过全部 43 槽优化 pass"
+  ],
+  "note": "来源：compiler/rustc_middle/src/mir/mod.rs 与 rustc_mir_transform/src/lib.rs @1.91.1。"
+}

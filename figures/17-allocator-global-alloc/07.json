@@ -1,0 +1,65 @@
+{
+  "type": "matrix_diff",
+  "title": "四大主流分配器五维对照：锁模型、页归还与代价取舍",
+  "subtitle": "没有全场景赢家：多核吞吐、低碎片留存、极小常驻足迹三者相互牵制",
+  "badge": "分配器对照",
+  "width": 1140,
+  "name_col_width": 182,
+  "name_col_title": "分配器",
+  "columns": ["多核分片模型", "内存归还机制", "典型痛点", "基础开销", "主力适用域"],
+  "rows": [
+    {
+      "name": "glibc ptmalloc2",
+      "subtitle": "Linux GNU 默认",
+      "badge": "零依赖",
+      "tone": "amber",
+      "cells": [
+        "每线程绑 Arena，64 位上限 8×CPU",
+        "仅主堆顶可缩 brk，靠 malloc_trim",
+        "混合寿命异步负载现阶梯式 RSS",
+        "随核心增 Arena 虚拟段（64 MiB/个）",
+        "稳态分配少或已配 MALLOC_ARENA_MAX"
+      ]
+    },
+    {
+      "name": "musl mallocng",
+      "subtitle": "Alpine / 静态构建",
+      "badge": "极小足迹",
+      "tone": "red",
+      "cells": [
+        "细粒度不足，高并发抢全局锁",
+        "低碎片与硬化设计，即时归还强",
+        "6 核慢 6.94×，48 核 futex 崩塌",
+        "静态产物极小，微虚机可守 <=5 MiB",
+        "单线程 CLI、微虚机 VMM（如 Firecracker）"
+      ]
+    },
+    {
+      "name": "jemalloc (5.3)",
+      "subtitle": "tikv-jemallocator",
+      "badge": "长服务稳 RSS",
+      "tone": "blue",
+      "cells": [
+        "4×CPU Arena + 32 KiB 线程缓存",
+        "10 s S 形衰减 + MADV_FREE 后台线程",
+        "产物增约 300 KB，构建需 make",
+        "中等起步 RSS，原生带 jeprof 采样",
+        "多核长生命周期 Tokio/数据库后端"
+      ]
+    },
+    {
+      "name": "mimalloc (v2/v3)",
+      "subtitle": "mimalloc >= 0.1.39",
+      "badge": "低延迟跨平台",
+      "tone": "green",
+      "cells": [
+        "每页三空闲链表，无锁远端批回收",
+        "按段重置释放，空页快速还 OS",
+        "极稀疏空闲 Worker 偶迟收远端链表",
+        "约 10k–12k LOC，仅需 C 编译器",
+        "musl 多线程、高频小对象与 Windows 跨平台"
+      ]
+    }
+  ],
+  "note": "来源：jemalloc.3.html、microsoft/mimalloc、mallopt(3)、nickb.dev (2025) 与 Firecracker SPECIFICATION.md。"
+}

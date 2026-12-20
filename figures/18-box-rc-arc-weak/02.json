@@ -1,0 +1,68 @@
+{
+  "type": "log_tape",
+  "title": "Box 瘦胖指针与 ThinBox 剖面：元数据上栈还是入堆",
+  "subtitle": "64 位平台下 Box<T>、Box<[u8]>、Box<dyn Trait> 与 Nightly ThinBox 的栈/堆字节对比",
+  "badge": "布局剖面",
+  "panels": [
+    {
+      "label": "(a) Sized 与 Unsized Box：Unsized 元数据（len / vtable）留在栈上成 16 B 胖指针",
+      "replicas": [
+        {
+          "label": "Box<u64>",
+          "role": "栈 8 B · 堆 8 B",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "ptr: 8B (NonNull)", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "Heap: u64 (8B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Box<[u8]>",
+          "role": "栈 16 B · 堆 64 B",
+          "icon": "server",
+          "tone": "teal",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "ptr: 8B", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "len: 8B (64)", "state": "committed"},
+            {"idx": 3, "term": 0, "cmd": "Heap: [u8; 64]", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Box<dyn Trait>",
+          "role": "栈 16 B · 堆 8 B",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "data_ptr: 8B", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "vtable_ptr: 8B", "state": "committed"},
+            {"idx": 3, "term": 0, "cmd": "Heap: T (8B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "Unique<T> 内含 NonNull<T>，故 Option<Box<T>> 零膨胀（8 B / 16 B）；Box<()> 堆占 0 B"
+    },
+    {
+      "label": "(b) Nightly ThinBox<dyn Trait> (#92791)：把 vtable 移入堆头，栈指针压回 8 B",
+      "replicas": [
+        {
+          "label": "ThinBox<dyn>",
+          "role": "栈 8 B · 堆 16 B",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "ptr: 8B (Thin)", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "Heap Hdr: vtable 8B", "state": "committed"},
+            {"idx": 3, "term": 0, "cmd": "Heap Val: T (8B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "适合 Result<T, ThinBox<dyn Error>> 等压栈宽场景；代价是每次动态派发多一次堆头解引用"
+    }
+  ],
+  "note": "来源：Rust 1.91.1 library/alloc/src/boxed.rs、boxed/thin.rs 与 calc/18.py 输出"
+}

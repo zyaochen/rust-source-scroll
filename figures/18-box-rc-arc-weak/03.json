@@ -1,0 +1,68 @@
+{
+  "type": "log_tape",
+  "title": "RcInner 与 ArcInner 控制头：隐式弱引用锁死堆块",
+  "subtitle": "std 用单块 #[repr(C)] 合并 16 B 计数头与载荷，triomphe 删掉 weak 省出 8 B 与锁开销",
+  "badge": "布局剖面",
+  "panels": [
+    {
+      "label": "(a) std::rc::Rc<u64> 与 std::sync::Arc<u64>（新建时 strong=1, weak=1，堆块共 24 B）",
+      "replicas": [
+        {
+          "label": "RcInner<u64>",
+          "role": "非原子 · 堆 24 B",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "strong=1 (8B)", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "weak=1 (8B)", "state": "committed"},
+            {"idx": 3, "term": 0, "cmd": "value: u64", "state": "committed"}
+          ]
+        },
+        {
+          "label": "ArcInner<u64>",
+          "role": "原子 · 堆 24 B",
+          "icon": "crown",
+          "tone": "purple",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "strong:Atom=1", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "weak:Atom=1", "state": "committed"},
+            {"idx": 3, "term": 0, "cmd": "data: u64", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "strong>0 时所有强引用共享 1 份隐式 weak；weak==0 才 deallocate，避免强析构期间误释放"
+    },
+    {
+      "label": "(b) triomphe::Arc<u64> 与僵尸 Weak 对比：无弱计数省 8 B，僵尸 Weak 扣留整块载荷",
+      "replicas": [
+        {
+          "label": "triomphe::Arc",
+          "role": "无 Weak · 堆 16 B",
+          "icon": "server",
+          "tone": "green",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "count:Atom", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "data: u64", "state": "committed"}
+          ]
+        },
+        {
+          "label": "僵尸 ArcInner",
+          "role": "strong=0, weak=1",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "strong: 0", "state": "conflict"},
+            {"idx": 2, "term": 0, "cmd": "weak: 1", "state": "conflict"},
+            {"idx": 3, "term": 0, "cmd": "64KiB占位", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "strong=0 仅调用 drop_in_place(&mut data)，若 T 为 [u8; 65536] 则 65,552 B 堆块继续滞留"
+    }
+  ],
+  "note": "来源：Rust 1.91.1 library/alloc/src/rc.rs、sync.rs、triomphe README 与 calc/18.py 输出"
+}

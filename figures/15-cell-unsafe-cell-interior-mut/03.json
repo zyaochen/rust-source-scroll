@@ -1,0 +1,27 @@
+{
+  "type": "state_machine",
+  "title": "RefCell 的 isize 借用状态机：读增写减与溢出拦截",
+  "subtitle": "BorrowCounter = isize：0 空闲，正数为活跃 Ref 计数，负数为活跃 RefMut 计数",
+  "badge": "状态机",
+  "row_height": 176,
+  "states": [
+    {"id": "unused", "label": "UNUSED (0)", "sub": "无活跃借用，读写均放行", "row": 0, "col": 0, "tone": "green", "icon": "server"},
+    {"id": "reading", "label": "Reading (+1 .. +MAX)", "sub": "共享读；64位上限 2^63-1", "row": 0, "col": 1, "tone": "blue", "icon": "server"},
+    {"id": "writing", "label": "Writing (-1 .. -MIN)", "sub": "独占写；map_split 可递减", "row": 1, "col": 0, "tone": "amber", "icon": "server"},
+    {"id": "err", "label": "Borrow(Mut)Error", "sub": "try_* 返回 Err；borrow* panic", "row": 1, "col": 1, "tone": "red", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "unused", "to": "reading", "label": "borrow(): 0 -> +1", "tone": "blue", "curve": -22},
+    {"from": "reading", "to": "unused", "label": "drop(Ref): +1 -> 0", "tone": "green", "curve": 24},
+    {"from": "unused", "to": "writing", "label": "borrow_mut(): 0 -> -1", "tone": "amber", "curve": -24},
+    {"from": "writing", "to": "unused", "label": "drop(RefMut): -1 -> 0", "tone": "green", "curve": 24},
+    {"from": "reading", "to": "err", "label": "borrow_mut() 或 MAX 回绕", "tone": "red", "curve": 26},
+    {"from": "writing", "to": "err", "label": "任意 borrow()/borrow_mut()", "tone": "red", "style": "dashed", "curve": -16}
+  ],
+  "guards_title": "BorrowRef 溢出与 aliasing 护栏",
+  "guards": [
+    "BorrowRef::new 执行 wrapping_add(1) 后判 !is_reading(b)：单分支同时拦截写态 (<0) 与 MAX 回绕 (isize::MIN)",
+    "Ref / RefMut 内部改存 NonNull<T>（rust#63787），规避函数参数 &T / &mut T 的 LLVM noalias 误编译"
+  ],
+  "note": "来源：library/core/src/cell.rs @1.91.1 与 rust-lang/rust#63787。"
+}

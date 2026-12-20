@@ -1,0 +1,70 @@
+{
+  "type": "log_tape",
+  "title": "自引用结构漏标 PhantomPinned 交换即悬垂",
+  "subtitle": "80 B 结构体默认实现 Unpin，安全 mem::swap 搬移字节后内部 NonNull 仍指旧地址（偏移 128 B）",
+  "badge": "内存剖面",
+  "width": 1140,
+  "panels": [
+    {
+      "label": "(a) 交换前：Slot A (0x...1000) 的 slice 指向自身 data[8..24] (0x...1008)",
+      "replicas": [
+        {
+          "label": "Slot A",
+          "role": "0x7ffee0001000 (80 B)",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "data[0..8] hdr_A", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "data[8..24] tok_A", "state": "committed"},
+            {"idx": 3, "term": 64, "cmd": "slice=0x...1008(16)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Slot B",
+          "role": "0x7ffee0001080 (80 B)",
+          "icon": "server",
+          "tone": "slate",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "data[0..8] hdr_B", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "data[8..24] tok_B", "state": "committed"},
+            {"idx": 3, "term": 64, "cmd": "slice=0x...1088(16)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "此时 A 与 B 均处于合法状态；因缺 PhantomPinned，两者都自动实现 Unpin，Pin::deref_mut 直接放行"
+    },
+    {
+      "label": "(b) mem::swap(&mut *pin_a, &mut *pin_b) 后：字节整块对调，内部指针全部漂移 128 B",
+      "replicas": [
+        {
+          "label": "Slot A",
+          "role": "0x7ffee0001000 (现存 B)",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "data[0..8] hdr_B", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "data[8..24] tok_B", "state": "committed"},
+            {"idx": 3, "term": 64, "cmd": "slice=0x...1088(越界)", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "Slot B",
+          "role": "0x7ffee0001080 (现存 A)",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "data[0..8] hdr_A", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "data[8..24] tok_A", "state": "committed"},
+            {"idx": 3, "term": 64, "cmd": "slice=0x...1008(读B)", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "A 的新 data[8..24] 已迁至 0x...1088，slice 却仍指向 0x...1008（漂移 128 B），读出 Slot B 脏数据并在释放后触发 UAF"
+    }
+  ],
+  "note": "来源：calc/12.py 示意算例 5.4 与 library/core/src/pin.rs Unmovable 布局模型（64-bit）。"
+}

@@ -1,0 +1,104 @@
+{
+  "type": "matrix_diff",
+  "title": "七大内部可变原语横向对照：布局、检查时机与重入后果",
+  "subtitle": "从最底层 UnsafeCell 到多线程 LazyLock，安全性越高，运行期状态与失败形态越分化",
+  "badge": "横向对照",
+  "width": 1160,
+  "name_col_width": 168,
+  "name_col_title": "原语（稳定版次）",
+  "columns": ["跨线程 Sync", "64位元数据开销", "检查/同步机制", "重入/冲突后果", "核心适用场景"],
+  "rows": [
+    {
+      "name": "UnsafeCell<T>",
+      "subtitle": "Rust 1.0",
+      "badge": "权限根",
+      "tone": "purple",
+      "cells": [
+        "!Sync",
+        "0 B (transparent)",
+        "无（调用方 unsafe 守约）",
+        "违约即 UB",
+        "一切内部可变容器底层底座"
+      ]
+    },
+    {
+      "name": "Cell<T>",
+      "subtitle": "Rust 1.0",
+      "badge": "零开销",
+      "tone": "green",
+      "cells": [
+        "!Sync",
+        "0 B (transparent)",
+        "无（不暴露内部引用）",
+        "仅 swap 重叠时 panic",
+        "Copy 标量、标志位、Option 取出"
+      ]
+    },
+    {
+      "name": "RefCell<T>",
+      "subtitle": "Rust 1.0",
+      "badge": "动态借用",
+      "tone": "amber",
+      "cells": [
+        "!Sync",
+        "+8 B (isize)",
+        "运行期借用计数增减",
+        "panic / Err(Borrow*Error)",
+        "单线程非 Copy 复合结构可变借用"
+      ]
+    },
+    {
+      "name": "OnceCell<T>",
+      "subtitle": "Rust 1.70",
+      "badge": "一次写",
+      "tone": "teal",
+      "cells": [
+        "!Sync",
+        "0 B(niche) / +8 B",
+        "Option<T> 单次写入",
+        "重入 panic(reentrant init)",
+        "单线程延迟缓存与单次注入"
+      ]
+    },
+    {
+      "name": "OnceLock<T>",
+      "subtitle": "Rust 1.70",
+      "badge": "不毒化",
+      "tone": "blue",
+      "cells": [
+        "Sync (T: Send+Sync)",
+        "+4 B/+8 B (Once)",
+        "Linux futex / macOS 队列",
+        "重入永久自死锁；panic 可重试",
+        "全局运行期传参单次配置初始化"
+      ]
+    },
+    {
+      "name": "LazyCell<T, F>",
+      "subtitle": "Rust 1.80",
+      "badge": "单线程惰性",
+      "tone": "teal",
+      "cells": [
+        "!Sync",
+        "+8 B (enum State)",
+        "3 态机 Uninit/Init/Poisoned",
+        "重入或 panic 后永久 panic",
+        "thread_local! 内按需初始化"
+      ]
+    },
+    {
+      "name": "LazyLock<T, F>",
+      "subtitle": "Rust 1.80",
+      "badge": "静态首选",
+      "tone": "blue",
+      "cells": [
+        "Sync (T: Send+Sync)",
+        "+4 B/+8 B (Once+union)",
+        "Once 充当 union 判别符",
+        "重入永久自死锁；panic 永久毒化",
+        "替代 lazy_static 的全局 static"
+      ]
+    }
+  ],
+  "note": "来源：Rust 1.91.1 library/core/src/cell.rs、once_lock.rs、lazy_lock.rs 与 calc/15.py。"
+}

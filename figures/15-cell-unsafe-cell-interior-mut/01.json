@@ -1,0 +1,61 @@
+{
+  "type": "evolution_chain",
+  "title": "内部可变性十年演进：从基础单元走到标准惰性原语",
+  "subtitle": "Rust 1.0 至 1.91 逐步补齐投影、一次初始化、惰性求值与 const 能力",
+  "badge": "演进链",
+  "cols": 4,
+  "steps": [
+    {
+      "era": "Rust 1.0 (2015)",
+      "title": "UnsafeCell / Cell / RefCell",
+      "problem": "&T 默认不可变且不可绕过",
+      "breakthrough": "UnsafeCell 取消 Freeze；Cell 零开销替换，RefCell 运行期计数",
+      "new_pain": "缺切片投影、缺一次初始化，且 Ref/RefMut 曾陷 noalias 漏洞",
+      "tone": "slate"
+    },
+    {
+      "era": "Rust 1.13–1.37",
+      "title": "try_borrow 与切片 Cell 投影",
+      "problem": "borrow 失败只能 panic，可变切片无法拆成独立 Cell",
+      "breakthrough": "1.13 落地 try_borrow；1.37 稳定 Cell::from_mut 与 as_slice_of_cells",
+      "new_pain": "全局惰性初始化仍重度依赖 lazy_static / once_cell 外部生态",
+      "tone": "amber"
+    },
+    {
+      "era": "Rust 1.70–1.80",
+      "title": "OnceCell/Lock 与 LazyCell/Lock",
+      "problem": "单次初始化与延迟求值缺少官方零依赖标准原语",
+      "breakthrough": "1.70 稳定 OnceCell/OnceLock；1.80 稳定 LazyCell/LazyLock",
+      "new_pain": "OnceLock/LazyLock 重入直接自死锁，LazyLock 毒化不可恢复",
+      "tone": "blue"
+    },
+    {
+      "era": "Rust 1.84–1.91",
+      "title": "const 补齐与数组投影",
+      "problem": "const 上下文与定长数组仍缺零开销投影与原地更新",
+      "breakthrough": "1.84 UnsafeCell::from_mut；1.86 OnceLock::wait；1.88 Cell::update；1.91 as_array_of_cells",
+      "new_pain": "SyncUnsafeCell (#95439) 与 const RefCell (#137844) 仍在 Nightly",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "单线程零 panic 路线",
+      "detail": "Tock TakeCell / MapCell 以返回 None 替代 RefCell panic，适配 64 KiB 嵌入式 MCU",
+      "tone": "teal"
+    },
+    {
+      "title": "编译期权限分离路线",
+      "detail": "GhostCell (ICFP 2021) 用品牌令牌分离权限与数据，0 B 计数与 0 ns 运行期检查",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "主线判断",
+      "text": "无论上层封装成 Cell、RefCell 还是 LazyLock，底层唯一绕过 &T 不可变约束的入口始终只有 UnsafeCell<T>。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：Rust 1.37/1.70/1.80/1.86/1.88/1.91 发布说明与 library/core/src/cell.rs @1.91.1。"
+}

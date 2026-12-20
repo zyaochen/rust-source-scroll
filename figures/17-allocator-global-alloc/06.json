@@ -1,0 +1,32 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "Allocator 注入把堆归属从全局单例拆分为显式域边界",
+  "subtitle": "不同分配器签发的指针不可跨环 deallocate，生命周期由泛型参数 A 与借用检查锁死",
+  "badge": "归属边界",
+  "body_height": 460,
+  "nodes": [
+    {"id": "global", "label": "Global", "tag": "进程级默认堆", "angle": -90, "tone": "blue", "icon": "crown"},
+    {"id": "vec_g", "label": "Vec<T>", "tag": "A=Global 24 B", "angle": -18, "tone": "blue", "icon": "server"},
+    {"id": "trait", "label": "Allocator", "tag": "NonNull<[u8]>", "angle": 54, "tone": "purple", "icon": "crown"},
+    {"id": "bump", "label": "Bump Arena", "tag": "请求级整块回收", "angle": 126, "tone": "green", "icon": "server"},
+    {"id": "vec_a", "label": "Vec<T,&Bump>", "tag": "带引用 32 B", "angle": 198, "tone": "green", "icon": "server"}
+  ],
+  "groups": [
+    {"label": "全局单环（GlobalAlloc 转发）", "members": ["global", "vec_g", "trait"], "tone": "blue"},
+    {"label": "请求局部环（状态化 Allocator）", "members": ["trait", "bump", "vec_a"], "tone": "green"}
+  ],
+  "edges": [
+    {"from": "vec_g", "to": "global", "label": "dealloc 归全局", "tone": "blue", "curve": 14},
+    {"from": "vec_a", "to": "bump", "label": "析构仅回 Arena", "tone": "green", "curve": -16},
+    {"from": "vec_g", "to": "bump", "label": "跨环释放 = UB", "tone": "red", "dashed": true, "curve": 24}
+  ],
+  "side_notes": [
+    {
+      "title": "类型级隔离",
+      "text": "Box<T, A> 与 Vec<T, A> 把分配器类型编进签名：Bump 析构前编译器阻断指针逃逸，释放整块 Arena 无需逐个 free。",
+      "tone": "purple"
+    }
+  ],
+  "note": "来源：library/core/src/alloc/mod.rs @1.91.1、RFC 1398 与 Rust 1.100 PR #156882。"
+}

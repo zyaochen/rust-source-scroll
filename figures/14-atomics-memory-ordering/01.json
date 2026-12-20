@@ -1,0 +1,61 @@
+{
+  "type": "evolution_chain",
+  "title": "Rust 原子四代演进：从基础原语到 provenance 指针",
+  "subtitle": "Rust 1.0 至 1.91 补齐整数宽度、CAS 封装与指针来源语义，五档内存序始终保持稳定",
+  "badge": "演进链",
+  "cols": 2,
+  "steps": [
+    {
+      "era": "Rust 1.0–1.21",
+      "title": "C++20 五档序与基础原子类型",
+      "problem": "无运行时竞争检测器，跨线程共享状态缺底层无锁契约",
+      "breakthrough": "稳定 AtomicBool/Usize/Ptr、fence、1.10 compare_exchange 与 1.21 compiler_fence",
+      "new_pain": "仅有指针宽度整数，定宽 8–64 位原子计数只能手拼或依赖三方库",
+      "tone": "slate"
+    },
+    {
+      "era": "Rust 1.34",
+      "title": "全定宽整数原子与 const 构造",
+      "problem": "固定字节协议与压缩位段无法直接使用标准库原子整数",
+      "breakthrough": "稳定 AtomicI8..I64 / AtomicU8..U64，弃用 ATOMIC_*_INIT 宏式常量",
+      "new_pain": "compare_and_swap 单一顺序参数语义模糊，手写 CAS 循环样板冗长",
+      "tone": "amber"
+    },
+    {
+      "era": "Rust 1.45–1.50",
+      "title": "fetch_update 闭包循环与 CAS 退场",
+      "problem": "手写 compare_exchange_weak 重试易写错失败序或忘记更新期望值",
+      "breakthrough": "1.45 稳定 fetch_update/min/max，1.49 引入 hint::spin_loop，1.50 弃用 compare_and_swap",
+      "new_pain": "AtomicPtr 算术仍被迫转 usize，触发 Strict Provenance 指针来源擦除",
+      "tone": "teal"
+    },
+    {
+      "era": "Rust 1.75–1.91",
+      "title": "from_ptr 与严格来源指针原子",
+      "problem": "外部共享内存无安全原子视图，指针打标位运算破坏别名 provenance",
+      "breakthrough": "1.75 稳定 from_ptr（1.84 const），1.91 稳定 AtomicPtr::fetch_ptr_add/byte_add/or",
+      "new_pain": "泛型 Atomic<T> (#130539) 与 AtomicU128 (#99069) 仍在 Nightly 推进",
+      "tone": "blue"
+    }
+  ],
+  "branches": [
+    {
+      "title": "泛型统一路线（Nightly #130539）",
+      "detail": "用 core::sync::atomic::Atomic<T> 收拢 13 个分散类型，适配 FFI 类型别名",
+      "tone": "purple"
+    },
+    {
+      "title": "双字宽原子路线（Nightly #99069）",
+      "detail": "AtomicU128/I128 落地 x86 CMPXCHG16B 与 ARM64 CASP，原生承载指针加版本号",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "关键取舍",
+      "text": "Rust 1.0 至今刻意不暴露 C++ memory_order_consume，全部按五档 Ordering 与 access-based 模型建模。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：library/core/src/sync/atomic.rs @1.91.1 与 Rust 1.34/1.45/1.50/1.75/1.91 发布说明。"
+}

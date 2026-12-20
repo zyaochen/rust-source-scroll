@@ -1,0 +1,67 @@
+{
+  "type": "log_tape",
+  "title": "Waker 与 RawWakerVTable 的 16 B 与 32 B 内存剖面",
+  "subtitle": "Rust 1.91.1 64 位下靠手工胖指针解耦堆策略，非空 vtable 引用赋予 Option 零字节空位",
+  "badge": "布局剖面",
+  "panels": [
+    {
+      "label": "(a) Waker（16 B）与 Option<Waker>（16 B）双字布局 + 32 B 静态 RawWakerVTable",
+      "replicas": [
+        {
+          "label": "Waker / RawWaker",
+          "role": "16 B 透明包装",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 8, "cmd": "data: *const ()", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "vtable: &'static", "state": "committed"}
+          ]
+        },
+        {
+          "label": "RawWakerVTable",
+          "role": "32 B 只读静态表",
+          "icon": "crown",
+          "tone": "teal",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 8, "cmd": "clone(ptr)->Raw", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "wake(ptr)", "state": "committed"},
+            {"idx": 3, "term": 8, "cmd": "wake_by_ref(p)", "state": "committed"},
+            {"idx": 4, "term": 8, "cmd": "drop(ptr)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "vtable 为 &'static 非空引用，Option<Waker> 借 0 值空位压缩至 16 B；will_wake 仅比对两指针"
+    },
+    {
+      "label": "(b) Context<'a> 从 1.36（8 B）演进至 1.91.1（32 B），poll 仍只传 8 B &mut Context",
+      "replicas": [
+        {
+          "label": "Context (1.36)",
+          "role": "8 B 单引用",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 8, "cmd": "waker: &'a Waker", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Context (1.91.1)",
+          "role": "32 B（含 Nightly 槽）",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 8, "cmd": "waker: &'a Waker", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "local_waker: &'a", "state": "committed"},
+            {"idx": 3, "term": 16, "cmd": "ext: ExtData(niche)", "state": "uncommitted"}
+          ]
+        }
+      ],
+      "callout": "alloc::task::raw_waker 标 #[inline(always)]，保证同 CGU 内 vtable 常量去重以加速 will_wake"
+    }
+  ],
+  "note": "来源：library/core/src/task/wake.rs 与 library/alloc/src/task.rs @1.91.1，字节数由 calc/11.py 复算。"
+}

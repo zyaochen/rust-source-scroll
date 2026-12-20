@@ -1,0 +1,26 @@
+{
+  "type": "state_machine",
+  "title": "ARM64 LL/SC 独占监视器状态机与 Weak CAS 伪失败环",
+  "subtitle": "本地独占标记会被任意同缓存行写入、中断或上下文切换清除，驱动 compare_exchange_weak 返回 Err",
+  "badge": "状态机涂鸦",
+  "row_height": 182,
+  "states": [
+    {"id": "open", "label": "Open（开放态）", "sub": "核心未持有任何地址独占标记", "row": 0, "col": 0, "tone": "slate", "icon": "server"},
+    {"id": "excl", "label": "Exclusive（独占监视）", "sub": "LDAXR 读旧值并标记缓存行地址", "row": 0, "col": 1, "tone": "blue", "icon": "clock"},
+    {"id": "ok", "label": "Commit Ok(old)", "sub": "STLXR 写新值返回 0，CAS 成功", "row": 0, "col": 2, "tone": "green", "icon": "crown"},
+    {"id": "spur", "label": "Spurious Err(old)", "sub": "STLXR 返回 1：值未变但标记丢失", "row": 1, "col": 1, "tone": "amber", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "open", "to": "excl", "label": "LDAXR 读旧值", "tone": "blue", "curve": -16},
+    {"from": "excl", "to": "ok", "label": "值匹配且监视有效 -> STLXR=0", "tone": "green", "curve": -16},
+    {"from": "excl", "to": "spur", "label": "中断 / 同行写清标记 -> STLXR=1", "tone": "red", "curve": -65},
+    {"from": "spur", "to": "excl", "label": "Weak: 外层循环直接重试", "tone": "amber", "style": "dashed", "curve": -65},
+    {"from": "ok", "to": "open", "label": "提交后清除独占标记", "tone": "green", "curve": 110}
+  ],
+  "guards_title": "Weak CAS vs Strong CAS 选型护栏",
+  "guards": [
+    "已在循环内重试（如 fetch_update）优先选 compare_exchange_weak，免去 strong 额外内嵌重试分支",
+    "单次分支判定选 compare_exchange；ARMv8.1+ LSE 目标启用 CASAL 单指令，消除伪失败开销"
+  ],
+  "note": "来源：Mara Bos Ch.7 (hardware.html) 与 core/src/sync/atomic.rs @1.91.1。"
+}

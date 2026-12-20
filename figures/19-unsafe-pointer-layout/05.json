@@ -1,0 +1,74 @@
+{
+  "type": "log_tape",
+  "title": "枚举判别式与 Niche 压缩：repr(u8) 与 Xous 五字 ABI",
+  "subtitle": "repr(u8) 把 tag 塞进各变体结构体首部省去外层对齐空洞；NonZeroUsize 把 Option 压缩进零位 niche",
+  "badge": "Niche 剖面",
+  "width": 1160,
+  "panels": [
+    {
+      "label": "(a) enum Msg { Empty, Small(u8), Pair(u32, u64) }：repr(C, u8) 24 B vs repr(u8) 16 B",
+      "replicas": [
+        {
+          "label": "repr(C, u8)",
+          "role": "24 B (外置 tag)",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "tag 1B", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "pad 7B", "state": "conflict"},
+            {"idx": 3, "term": 8, "cmd": "u32+pad4", "state": "pending"},
+            {"idx": 4, "term": 16, "cmd": "u64 8B", "state": "committed"}
+          ]
+        },
+        {
+          "label": "repr(u8)",
+          "role": "16 B (内联 tag)",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "tag 1B", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "pad 3B", "state": "pending"},
+            {"idx": 3, "term": 4, "cmd": "u32 4B", "state": "committed"},
+            {"idx": 4, "term": 8, "cmd": "u64 8B", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "repr(C, u8) 是 struct{tag, union{variants}}；repr(u8) 是 union{struct{tag, fields}}，复用变体头部空洞省 8 B（-33.3%）"
+    },
+    {
+      "label": "(b) Xous 微内核 #[repr(C)] MemoryMessage：NonZeroUsize Niche 压入 5 字寄存器",
+      "replicas": [
+        {
+          "label": "含 Niche",
+          "role": "5 字 / 20 B(RV32)",
+          "icon": "crown",
+          "tone": "blue",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "id:usize", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "addr:NZ", "state": "committed"},
+            {"idx": 3, "term": 2, "cmd": "size:NZ", "state": "committed"},
+            {"idx": 4, "term": 3, "cmd": "off:Opt<NZ>", "state": "committed"},
+            {"idx": 5, "term": 4, "cmd": "val:Opt<NZ>", "state": "committed"}
+          ]
+        },
+        {
+          "label": "无 Niche 对照",
+          "role": "7 字 / 28 B(RV32)",
+          "icon": "server",
+          "tone": "slate",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "id+buf 3字", "state": "committed"},
+            {"idx": 2, "term": 3, "cmd": "off tag+值", "state": "conflict"},
+            {"idx": 3, "term": 5, "cmd": "val tag+值", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "利用 NonZeroUsize 的 0 值 niche，MemoryMessage 严丝合缝压成 [usize; 5]（省 28.6% 寄存器字，64 位为 40 B vs 56 B）"
+    }
+  ],
+  "note": "来源：calc/19.py、Rust Reference Type Layout 与 betrusted-io/xous-core xous-rs/src/definitions/messages/mod.rs。"
+}

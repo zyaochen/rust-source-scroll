@@ -1,0 +1,58 @@
+{
+  "type": "log_tape",
+  "title": "Tokio 单次分配 Task Cell 与 256 槽工作窃取环",
+  "subtitle": "Header/Core/Trailer 合并成单块 128 B 对齐堆分配；每 Worker 独享 256 槽环加 1 个 LIFO 槽",
+  "badge": "布局剖面",
+  "width": 1180,
+  "panels": [
+    {
+      "label": "(a) Task 单次分配 Cell<T, S>（128 B 对齐）对比旧版 2 次堆分配（100k 任务省 100k 次分配）",
+      "replicas": [
+        {
+          "label": "Tokio Cell<T,S>",
+          "role": "1 次堆分配 128B 对齐",
+          "icon": "crown",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 48, "cmd": "Header 48B", "state": "committed"},
+            {"idx": 2, "term": 256, "cmd": "Core Stage", "state": "committed"},
+            {"idx": 3, "term": 40, "cmd": "Trailer 40B", "state": "committed"}
+          ]
+        },
+        {
+          "label": "旧版 2-Alloc",
+          "role": "2 次堆分配（已淘汰）",
+          "icon": "server",
+          "tone": "slate",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 48, "cmd": "Arc<Meta>", "state": "uncommitted"},
+            {"idx": 2, "term": 256, "cmd": "Box<Future>", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "256 B Future 在 Cell 中原始 360 B、128 B 对齐后 384 B（10 万任务 36.6 MiB），Header 置首供 *mut Header 强转"
+    },
+    {
+      "label": "(b) 每 Worker 本地运行队列：2,048 B 固定 256 槽环 + LIFO 槽，窃取一次搬走最多 128 个",
+      "replicas": [
+        {
+          "label": "Local Ring",
+          "role": "256 槽 × 8 B = 2,048 B",
+          "icon": "server",
+          "tone": "green",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 8, "cmd": "head(u64)", "state": "committed"},
+            {"idx": 2, "term": 4, "cmd": "tail(u32)", "state": "committed"},
+            {"idx": 3, "term": 128, "cmd": "窃半<=128", "state": "committed"},
+            {"idx": 4, "term": 1, "cmd": "LIFO<=3", "state": "uncommitted"}
+          ]
+        }
+      ],
+      "callout": "队列满 256 时批量溢出 129 个（半数 128 + 新任务 1）至全局注入队列，每 61 tick 轮询一次驱动"
+    }
+  ],
+  "note": "来源：tokio/src/runtime/task/core.rs、scheduler/multi_thread/queue.rs & worker.rs 与 calc/11.py 输出。"
+}

@@ -1,0 +1,34 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "UnsafeCell 是全部内部可变类型的唯一权限根",
+  "subtitle": "通过 !Freeze 撤销 LLVM readonly 假定，并借 !Sync 阻断未经同步的跨线程共享",
+  "badge": "权限拓扑",
+  "body_height": 480,
+  "nodes": [
+    {"id": "uc", "label": "UnsafeCell<T>", "tag": "#[lang] !Freeze !Sync", "angle": -90, "tone": "purple", "icon": "crown"},
+    {"id": "cell", "label": "Cell<T>", "tag": "值替换 0 B 开销", "angle": -30, "tone": "blue", "icon": "server"},
+    {"id": "refcell", "label": "RefCell<T>", "tag": "isize 运行期检查", "angle": 30, "tone": "blue", "icon": "server"},
+    {"id": "oncecell", "label": "OnceCell/LazyCell", "tag": "单线程一次写", "angle": 90, "tone": "teal", "icon": "server"},
+    {"id": "oncelock", "label": "OnceLock/LazyLock", "tag": "Once + UnsafeCell", "angle": 150, "tone": "green", "icon": "server"},
+    {"id": "sync", "label": "Mutex / Atomic", "tag": "跨线程 Sync 封装", "angle": 210, "tone": "green", "icon": "server"}
+  ],
+  "groups": [
+    {"label": "单线程 !Sync 家族", "members": ["uc", "cell", "refcell", "oncecell"], "tone": "blue"},
+    {"label": "多线程 Sync 家族（加同步后 unsafe impl Sync）", "members": ["uc", "oncelock", "sync"], "tone": "green"}
+  ],
+  "edges": [
+    {"from": "uc", "to": "cell", "label": "repr(transparent)", "tone": "blue", "curve": 12},
+    {"from": "uc", "to": "refcell", "label": "+ Cell<isize>", "tone": "blue", "curve": -12},
+    {"from": "uc", "to": "oncelock", "label": "+ 4 B futex Once", "tone": "green", "curve": 14},
+    {"from": "uc", "to": "sync", "label": "+ 原子/锁屏障", "tone": "green", "curve": -14}
+  ],
+  "side_notes": [
+    {
+      "title": "编译器硬边界",
+      "text": "仅 UnsafeCell 撤销 &T 的 Freeze/readonly 承诺；&mut T 的独占约束永不撤销，绕过 UnsafeCell 强转 *mut T 写入必触发 UB。",
+      "tone": "red"
+    }
+  ],
+  "note": "来源：library/core/src/cell.rs 与 library/core/src/marker.rs @1.91.1。"
+}

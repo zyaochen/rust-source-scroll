@@ -1,0 +1,73 @@
+{
+  "type": "matrix_diff",
+  "title": "五种 Rust 局部存储方案横向对照：作用域与开销决定归宿",
+  "subtitle": "从用户态静态/动态 TLS 到异步任务局部存储与 Linux 内核 Per-CPU，按隔离粒度各司其职",
+  "badge": "方案对照",
+  "width": 1140,
+  "name_col_width": 195,
+  "name_col_title": "方案",
+  "columns": ["隔离粒度与底层", "初始化与热路径开销", "析构时机与聚合", "核心约束 / 边界"],
+  "rows": [
+    {
+      "name": "#[thread_local]",
+      "subtitle": "Nightly #29594",
+      "badge": "零开销极限",
+      "tone": "slate",
+      "cells": [
+        "OS 线程 / ELF %fs 直寻址",
+        "仅 const，0 状态字节",
+        "不支持 Drop 析构，不可聚合",
+        "未稳定，易触发跨平台与借用逃逸风险"
+      ]
+    },
+    {
+      "name": "std::thread_local!",
+      "subtitle": "const / lazy",
+      "badge": "标准默认",
+      "tone": "blue",
+      "cells": [
+        "OS 线程 / 2×2 原生矩阵或 os.rs",
+        "const !Drop 零分支；lazy 1 B 态",
+        "线程退出按注册序析构，不跨线程聚合",
+        "仅限 static；禁 dlclose 与 Win 析构同步"
+      ]
+    },
+    {
+      "name": "thread_local crate",
+      "subtitle": "ThreadLocal<T>",
+      "badge": "按实例/ECS",
+      "tone": "green",
+      "cells": [
+        "对象×线程 / 63 指数桶（512 B 头）",
+        "无锁查桶，首次按桶堆分配",
+        "随对象 Drop 析构；iter_mut 跨线程聚合",
+        "退出线程槽滞留至复用；锁 >= 1.1.4"
+      ]
+    },
+    {
+      "name": "tokio::task_local!",
+      "subtitle": "异步任务",
+      "badge": "跨 .await",
+      "tone": "teal",
+      "cells": [
+        "Future 任务 / 底层借 std TLS",
+        "每次 poll 两回 RefCell mem::swap",
+        "随 TaskLocalFuture 结束即刻 Drop",
+        "仅在 scope() 内有效，不可在 with 中 poll"
+      ]
+    },
+    {
+      "name": "Linux PerCpu<T>",
+      "subtitle": "Rust for Linux",
+      "badge": "内核无锁",
+      "tone": "purple",
+      "cells": [
+        "物理 CPU / .data..percpu (%gs)",
+        "单指令 this_cpu_ops 零锁零原子",
+        "Static 随模块，Dynamic 靠引用计数释放",
+        "须持 CpuGuard 禁抢占防止切核别名"
+      ]
+    }
+  ],
+  "note": "来源：Rust 1.91.1 std、thread_local-rs、Tokio task_local.rs、docs.kernel.org 与 SCALE 22x 2025。"
+}

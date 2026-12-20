@@ -1,0 +1,29 @@
+{
+  "type": "spacetime",
+  "title": "Tokio 128 协作预算与 yield_now 延迟唤醒如何保活驱动",
+  "subtitle": "热连接连读 128 次后强制返 Pending，yield_now 借 defer 队列延后到驱动轮询后再重排",
+  "badge": "时序漫话",
+  "width": 1100,
+  "lane_height": 98,
+  "nodes": [
+    {"id": "hot", "label": "热 Socket 任务", "role": "持续可读 5 µs/次", "tone": "red", "icon": "server"},
+    {"id": "worker", "label": "Worker 调度器", "role": "Budget=128 / tick", "tone": "blue", "icon": "crown"},
+    {"id": "sib", "label": "兄弟任务", "role": "等待队列首部", "tone": "green", "icon": "clock"},
+    {"id": "drv", "label": "I/O & Timer 驱动", "role": "每 61 tick 轮询", "tone": "purple", "icon": "server"}
+  ],
+  "events": [
+    {"node": "hot", "t": 1.0, "t2": 3.4, "kind": "gc_pause", "label": "连读 128 次 (640 µs)", "pos": "above", "tone": "amber"},
+    {"node": "worker", "t": 3.6, "kind": "dot", "label": "预算归零", "tone": "red"},
+    {"node": "drv", "t": 6.4, "t2": 7.6, "kind": "gc_pause", "label": "epoll_wait + timer", "pos": "above", "tone": "purple"}
+  ],
+  "messages": [
+    {"from": "hot", "to": "worker", "t1": 3.7, "t2": 4.4, "label": "Pending -> defer 队列", "mono": true, "tone": "amber"},
+    {"from": "worker", "to": "sib", "t1": 4.6, "t2": 5.5, "label": "poll 兄弟任务", "tone": "green"},
+    {"from": "worker", "to": "drv", "t1": 5.7, "t2": 6.3, "label": "turn 驱动轮询", "tone": "purple"},
+    {"from": "worker", "to": "hot", "t1": 7.8, "t2": 8.9, "label": "驱动后 flush defer -> 重排", "tone": "blue"}
+  ],
+  "callouts": [
+    {"node": "hot", "t": 6.2, "text": "无预算时 1,000 次连读卡死 5.0 ms；开 128 预算压至 0.64 ms（降 7.8×）。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "来源：Tokio 博客（2020-04-01）、tokio#5223（1.23.0）与 tokio/src/task/coop/mod.rs，数值由 calc/11.py 复算。"
+}

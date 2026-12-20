@@ -1,0 +1,27 @@
+{
+  "type": "spacetime",
+  "title": "Arc::get_mut 历史竞态：缺 Acquire 引发数据竞争",
+  "subtitle": "rust#51780 (CVE-2018-25008)：is_unique 误用 Relaxed 读 strong，与 drop 的 Release 脱节",
+  "badge": "时序漫话",
+  "width": 1080,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "t1", "label": "Thread A", "role": "读取并 drop Arc", "tone": "blue", "icon": "server"},
+    {"id": "inner", "label": "ArcInner<T>", "role": "strong=2, weak=1", "tone": "purple", "icon": "clock"},
+    {"id": "t2", "label": "Thread B", "role": "调用 Arc::get_mut", "tone": "red", "icon": "crash"}
+  ],
+  "events": [
+    {"node": "t1", "t": 1.6, "kind": "dot", "label": "读 *arc (x)", "tone": "blue"},
+    {"node": "t2", "t": 4.2, "kind": "dot", "label": "CAS weak 1->MAX", "tone": "amber"},
+    {"node": "t2", "t": 5.6, "kind": "dot", "label": "旧版 load(Relaxed)==1", "tone": "red"},
+    {"node": "t2", "t": 7.6, "kind": "crash", "label": "写 *mut_ref 与 A 读竞态", "tone": "red"}
+  ],
+  "messages": [
+    {"from": "t1", "to": "inner", "t1": 2.4, "t2": 3.5, "label": "strong.fetch_sub(1, Release) -> 2", "mono": true, "tone": "blue"},
+    {"from": "inner", "to": "t2", "t1": 4.8, "t2": 5.6, "label": "无 happens-before 边", "tone": "red", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "t2", "t": 6.6, "text": "Rust 1.29 (PR #52031) 将 is_unique 改为 strong.load(Acquire)，重建与 drop 的同步边。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "来源：rust-lang/rust#51780、PR #52031 与 Ralf Jung 博客 (2018-07-13)"
+}

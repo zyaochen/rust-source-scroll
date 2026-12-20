@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "四种 Pin 指针形态对照：栈宽、堆分配、动态分派与适用域",
+  "subtitle": "均为 #[repr(transparent)] 包装；差异集中在谁承担 Future 实体存储、能否逃逸当前栈帧与是否擦除类型",
+  "badge": "形态对照",
+  "width": 1160,
+  "name_col_width": 220,
+  "name_col_title": "Pin 形态（64 位）",
+  "columns": ["指针栈宽", "堆分配与分派", "能否跨帧返回 / Unpin", "典型使用场景"],
+  "rows": [
+    {
+      "name": "Pin<&mut F>",
+      "subtitle": "借用句柄",
+      "badge": "零开销",
+      "tone": "blue",
+      "cells": [
+        "8 B 瘦指针",
+        "0 次堆分配；静态单态化",
+        "受生命周期绑定，不可返回；本身恒 Unpin",
+        "Future::poll 签名、组合子内部转发"
+      ]
+    },
+    {
+      "name": "pin!(fut)",
+      "subtitle": "Rust 1.68 super let",
+      "badge": "no_std 首选",
+      "tone": "green",
+      "cells": [
+        "8 B 句柄 + F 在当前帧",
+        "0 次堆分配；静态单态化",
+        "锚定当前词法块，不可逃逸；免 unsafe",
+        "block_on、tokio::select! 就地轮询"
+      ]
+    },
+    {
+      "name": "Pin<Box<F>>",
+      "subtitle": "具名堆固定",
+      "badge": "切栈防爆",
+      "tone": "teal",
+      "cells": [
+        "8 B 瘦指针",
+        "1 次堆分配；静态单态化",
+        "可跨帧移动与返回；Pin<Box<F>> 恒 Unpin",
+        "切断深层 async 栈膨胀、递归 async fn"
+      ]
+    },
+    {
+      "name": "Pin<Box<dyn Future>>",
+      "subtitle": "类型擦除 BoxFuture",
+      "badge": "跨边界解耦",
+      "tone": "purple",
+      "cells": [
+        "16 B 胖指针（数据+vtable）",
+        "1 次堆分配；vtable 动态分派",
+        "可跨帧与异构集合存放；类型名恒 40 字符",
+        "dyn Trait 异步方法、任务队列、动态插件"
+      ]
+    }
+  ],
+  "note": "RS-10 第 3 章：来源 core/src/pin.rs、alloc/src/boxed.rs @1.91.1 与 calc/10.py 输出。"
+}

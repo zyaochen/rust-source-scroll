@@ -1,0 +1,27 @@
+{
+  "type": "state_machine",
+  "title": "Tokio Task 6 位状态机与 58 位引用计数流转",
+  "subtitle": "所有状态位与引用计数压入单字 AtomicUsize，单次 CAS 合并并发唤醒与取消",
+  "badge": "状态机涂鸦",
+  "row_height": 172,
+  "states": [
+    {"id": "notified", "label": "NOTIFIED (0b100)", "sub": "已入队待调度；初始 ref=3", "row": 0, "col": 0, "tone": "blue", "icon": "clock"},
+    {"id": "running", "label": "RUNNING (0b001)", "sub": "Worker 正执行 Future::poll", "row": 0, "col": 1, "tone": "green", "icon": "server"},
+    {"id": "idle", "label": "IDLE (0b000)", "sub": "返回 Pending 休眠等 Waker", "row": 1, "col": 0, "tone": "amber", "icon": "zzz"},
+    {"id": "complete", "label": "COMPLETE (0b010)", "sub": "产出 Output 或 CANCELLED", "row": 1, "col": 1, "tone": "purple", "icon": "crown"}
+  ],
+  "transitions": [
+    {"from": "notified", "to": "running", "label": "Worker 取出，清 NOTIFIED 置 RUNNING", "tone": "blue", "curve": -22},
+    {"from": "running", "to": "idle", "label": "poll 返回 Pending（无并发 wake）", "tone": "amber", "curve": 24},
+    {"from": "idle", "to": "notified", "label": "wake() 原子置 NOTIFIED 并入队", "tone": "green", "curve": -26},
+    {"from": "running", "to": "notified", "label": "poll 期间收到 wake，合并重入队", "tone": "teal", "curve": -56},
+    {"from": "running", "to": "complete", "label": "Ready / panic 写输出并唤 JoinHandle", "tone": "purple", "curve": 24},
+    {"from": "notified", "to": "complete", "label": "abort() 置 CANCELLED (0b100000)", "tone": "red", "style": "dashed", "curve": 50}
+  ],
+  "guards_title": "单字原子不变量（tokio/src/runtime/task/state.rs）",
+  "guards": [
+    "低 6 位编码 RUNNING/COMPLETE/NOTIFIED/JOIN_INTEREST/JOIN_WAKER/CANCELLED，高 58 位存强引用计数",
+    "多次并发 wake() 仅首次把 NOTIFIED 从 0 翻 1 时才入队，其余唤醒原地合并防重复调度"
+  ],
+  "note": "来源：tokio/src/runtime/task/state.rs（INITIAL_STATE = REF_ONE*3 | JOIN_INTEREST | NOTIFIED）与 calc/11.py。"
+}

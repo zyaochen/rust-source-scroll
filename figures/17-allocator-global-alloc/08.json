@@ -1,0 +1,28 @@
+{
+  "type": "spacetime",
+  "title": "突发并发后四种分配器时序差异：锁阻塞与页归还分道扬镳",
+  "subtitle": "横轴展示突发分配、跨线程释放与空闲回落三阶段中各分配器的核心瓶颈",
+  "badge": "并发与回收",
+  "width": 1120,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "musl", "label": "musl mallocng", "role": "共享全局锁", "tone": "red", "icon": "crash"},
+    {"id": "glibc", "label": "glibc ptmalloc2", "role": "64 位 8×CPU Arena", "tone": "amber", "icon": "server"},
+    {"id": "je", "label": "jemalloc", "role": "4×CPU + 10s decay", "tone": "blue", "icon": "crown"},
+    {"id": "mi", "label": "mimalloc", "role": "页级三空闲链表", "tone": "green", "icon": "server"}
+  ],
+  "events": [
+    {"node": "musl", "t": 1.0, "t2": 4.4, "kind": "gc_pause", "label": "futex 争用 6.7 s vs 0.5 s（13.4×）", "pos": "above", "tone": "red"},
+    {"node": "musl", "t": 6.4, "kind": "dot", "label": "换 mimalloc 消除 6.94× 退化", "tone": "green"},
+    {"node": "glibc", "t": 5.2, "t2": 9.3, "kind": "gc_pause", "label": "高址长寿块锁死空洞，RSS 阶梯留存", "pos": "above", "tone": "amber"},
+    {"node": "je", "t": 7.6, "kind": "dot", "label": "dirty_decay_ms=10s 触发后台 purge", "tone": "blue"},
+    {"node": "mi", "t": 3.8, "kind": "dot", "label": "远端 thread-free 批量归并本地页", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "glibc", "to": "je", "t1": 2.2, "t2": 3.6, "label": "Svix 换 tikv-jemallocator 消除阶梯", "tone": "blue"}
+  ],
+  "callouts": [
+    {"node": "je", "t": 8.2, "text": "jemalloc 需设 background_thread:true 避免空闲服务因无新分配延迟触发 purge。", "side": "bottom", "tone": "blue"}
+  ],
+  "note": "来源：nickb.dev (2025-02)、Svix Blog (2023-04)、jemalloc TUNING.md 与 microsoft/mimalloc。"
+}

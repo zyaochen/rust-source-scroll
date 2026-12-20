@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "Rust 局部存储选型四问：先定异步与动态边界，再配 const",
+  "subtitle": "避免在异步任务里误读 OS 线程变量、在动态库里漏算静默 TLS 溢出或在热路径忘写 const",
+  "badge": "选型决策",
+  "width": 1140,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "状态是否需要在 async 任务跨 .await 保持一致？"},
+    {"id": "o_tokio", "kind": "recommend", "label": "tokio::task_local! / 显式传 Context", "detail": "每次 poll 换入换出，不受 work-stealing 切线程污染", "tone": "teal"},
+    {"id": "q2", "kind": "question", "label": "是否按对象实例动态创建，或需要跨线程聚合结果？"},
+    {"id": "o_crate", "kind": "recommend", "label": "thread_local::ThreadLocal<T> (≥1.1.4)", "detail": "按实例 63 指数桶隔离，结束时 iter_mut / into_iter 归约", "tone": "green"},
+    {"id": "q3", "kind": "question", "label": "是否编译为可被 dlclose 的 cdylib 或大缓存（> 64 KiB）？"},
+    {"id": "o_pool", "kind": "recommend", "label": "改用显式上下文句柄或有界对象池", "detail": "避开 2,048 B 静态 TLS 溢出、dlclose 崩溃与 384 MiB 线程放大", "tone": "amber"},
+    {"id": "o_std", "kind": "recommend", "label": "std::thread_local!（优先加 const {}）", "detail": "!Drop 配 const 零分支直落 T；Cell/RefCell 用 1.73 便捷方法", "tone": "blue"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：在 TLS Drop 里加锁/join/调 JNI", "detail": "Windows 持 Loader Lock 触发全进程死锁；析构 panic 直接 abort", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_tokio", "label": "是（异步任务）", "tone": "teal"},
+    {"from": "q1", "to": "q2", "label": "否（OS 线程）", "tone": "blue"},
+    {"from": "q2", "to": "o_crate", "label": "是（每实例/聚合）", "tone": "green"},
+    {"from": "q2", "to": "q3", "label": "否（全局静态）", "tone": "blue"},
+    {"from": "q3", "to": "o_pool", "label": "是（动态库/大缓冲）", "tone": "amber"},
+    {"from": "q3", "to": "o_std", "label": "否（常规静态 TLS）", "tone": "blue"},
+    {"from": "o_std", "to": "warn", "label": "红线警示", "tone": "red"}
+  ],
+  "note": "来源：结合第 1–5 章源码、QuestDB/fasterthanli 公开事故与 calc/16.py 算例整理。"
+}

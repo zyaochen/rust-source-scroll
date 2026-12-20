@@ -1,0 +1,29 @@
+{
+  "type": "state_machine",
+  "title": "地址敏感值五阶段状态机：一旦固定须至析构才释放",
+  "subtitle": "对照 library/core/src/pin.rs 生命周期模型与 UnsafePinned 别名隔离规则",
+  "badge": "状态机",
+  "width": 1140,
+  "row_height": 176,
+  "states": [
+    {"id": "unpinned", "label": "1. 未固定态", "sub": "可自由 move / 传参返回", "row": 0, "col": 0, "tone": "slate", "icon": "server"},
+    {"id": "pinned_init", "label": "2. 固定初始化", "sub": "pin! / Box::pin 锁定地址", "row": 0, "col": 1, "tone": "blue", "icon": "crown"},
+    {"id": "active", "label": "3. 地址敏感态", "sub": "写入自引用指针 / 首次 poll", "row": 0, "col": 2, "tone": "green", "icon": "server"},
+    {"id": "dropping", "label": "4. PinnedDrop", "sub": "通知外部摘链，禁移出字段", "row": 1, "col": 2, "tone": "amber", "icon": "clock"},
+    {"id": "freed", "label": "5. 内存回收/复写", "sub": "栈退出、Box 释放或 Pin::set", "row": 1, "col": 1, "tone": "slate", "icon": "server"}
+  ],
+  "transitions": [
+    {"from": "unpinned", "to": "pinned_init", "label": "Box::pin / pin!", "tone": "blue", "curve": -16},
+    {"from": "pinned_init", "to": "active", "label": "建自指针 / poll", "tone": "green", "curve": -16},
+    {"from": "active", "to": "active", "label": "Pin<&mut Self> 复用", "tone": "green", "curve": 44},
+    {"from": "active", "to": "dropping", "label": "作用域结束 / Pin::set", "tone": "amber", "curve": 28},
+    {"from": "dropping", "to": "freed", "label": "Drop 返回或 panic", "tone": "slate", "curve": 18}
+  ],
+  "guards_title": "固定契约与别名护栏（Pin + UnsafePinned Guards）",
+  "guards": [
+    "单向不可逆：!Unpin 值一旦跨入阶段 2，在阶段 4 析构完成前永不可退回阶段 1",
+    "noalias 豁免：阶段 3 中 &mut Self 与内部指针重叠，需 PhantomPinned 或 RFC 3467 UnsafePinned 禁用 noalias",
+    "合法例外：永久 mem::forget(Pin<Box<T>>) 使内存永不进入阶段 5，仍满足 Drop 保证"
+  ],
+  "note": "来源：library/core/src/pin.rs @1.91.1、RFC 3467 与 library/core/src/pin/unsafe_pinned.rs。"
+}

@@ -1,0 +1,49 @@
+{
+  "type": "matrix_diff",
+  "title": "NLL、Polonius Legacy 与 Polonius Alpha 三代求解器对照",
+  "subtitle": "从点集流不敏感，到 Datalog 全展开撞墙，再到树内局部约束图兼顾精度与速度",
+  "badge": "求解器对照",
+  "width": 1140,
+  "name_col_width": 190,
+  "name_col_title": "借用检查代际",
+  "columns": ["核心数学模型", "复杂度与内存特征", "接受能力（#3 / #47680）", "Rust 1.91 / 2026 状态"],
+  "rows": [
+    {
+      "name": "NLL（默认）",
+      "subtitle": "RFC 2094",
+      "badge": "stable 基线",
+      "tone": "amber",
+      "cells": [
+        "生命周期 = CFG 点集；SCC 缩点后拓扑单遍传播",
+        "极轻量：500 点大函数约 1,764 B（28 SCC）",
+        "流不敏感：拒收 get_default 与 #47680 循环借用",
+        "Rust 1.31 起启用，1.63 彻底清除 AST 迁移模式"
+      ]
+    },
+    {
+      "name": "Polonius Legacy",
+      "subtitle": "-Zpolonius=legacy",
+      "badge": "Datalog 原型",
+      "tone": "purple",
+      "cells": [
+        "起源 = 贷款集合；导出 18 张 .facts 喂 Datafrog",
+        "逐点子集闭包 O(|P|·|O|²)：1,200 点可达 309 MiB",
+        "最完整流敏感：可过 get_default、#47680 及条件循环",
+        "仅作参考原型与 -Znll-facts 调试，因太慢不上线"
+      ]
+    },
+    {
+      "name": "Polonius Alpha",
+      "subtitle": "-Zpolonius=next",
+      "badge": "2026 Nightly 默认",
+      "tone": "blue",
+      "cells": [
+        "树内 LocalizedNode(region, point) + 逻辑边虚拟化",
+        "物理边较 Legacy 压缩 23.5×–1,562.5×；尾损 2–3×",
+        "通过 reborrow、get_default 与 #47680；条件循环待补",
+        "1.91 树内原型；2026-08 Nightly 默认开启待稳定"
+      ]
+    }
+  ],
+  "note": "来源：compiler/rustc_borrowck/src/polonius @1.91.1、Rust Blog 2026-08、calc/20.py 输出。"
+}

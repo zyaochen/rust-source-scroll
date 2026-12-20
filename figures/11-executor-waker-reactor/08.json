@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "Rust 四套异步运行时架构与调度策略横向对照",
+  "subtitle": "从线程模型、队列窃取、Reactor 到协作预算，没有通吃方案，只有负载适配",
+  "badge": "硬核对照",
+  "width": 1160,
+  "name_col_width": 196,
+  "name_col_title": "运行时 / 组件",
+  "columns": ["任务分配与队列", "Reactor 驱动", "协作预算与防饿死", "典型适用域"],
+  "rows": [
+    {
+      "name": "Tokio multi_thread",
+      "subtitle": "默认多线程工作窃取",
+      "badge": "主流生产",
+      "tone": "blue",
+      "cells": [
+        "单次 Cell 分配；每核 256 槽环 + LIFO 槽 + 全局注入队",
+        "内嵌 mio (epoll/kqueue/IOCP)，空闲 Worker 抢驱动锁",
+        "每 tick 128 操作预算 + yield_now defer + 最多连跑 3 次 LIFO",
+        "高并发网络代理、RPC、共享连接池服务"
+      ]
+    },
+    {
+      "name": "Tokio current_thread",
+      "subtitle": "单线程事件循环",
+      "badge": "低开销",
+      "tone": "teal",
+      "cells": [
+        "单线程本地 FIFO + 跨线程注入队列，免工作窃取开销",
+        "同线程每 61 tick 或空闲时直调 mio::Poll",
+        "保留 128 预算；可配 LocalSet 跑 !Send 任务",
+        "Pingora no-steal 线程、CLI、单核容器、单测"
+      ]
+    },
+    {
+      "name": "smol (async-executor)",
+      "subtitle": "模块化可组合栈",
+      "badge": "轻巧替代",
+      "tone": "green",
+      "cells": [
+        "async-task 单次分配 Runnable/Task + concurrent-queue",
+        "async-io 经 polling 驱动，含兜底 async-io 后台线程",
+        "无内置全局操作预算，靠显式 yield_now 与任务粒度控制",
+        "async-std 停更后首选迁移目标、嵌入式/工具库"
+      ]
+    },
+    {
+      "name": "futures-rs + mio",
+      "subtitle": "最小拼装底座",
+      "badge": "教学/定制",
+      "tone": "amber",
+      "cells": [
+        "LocalPool / ThreadPool + ArcWake；mio 本身无任务队列",
+        "应用自持 mio::Poll 手动管理 Token 与状态机",
+        "完全由调用方控制轮询顺序与退避策略",
+        "自定义内核旁路/嵌入宿主事件循环、理解底层原理"
+      ]
+    }
+  ],
+  "note": "来源：tokio-rs/tokio、smol-rs/async-task、smol-rs/async-io、tokio-rs/mio 与 RUSTSEC-2025-0052。"
+}

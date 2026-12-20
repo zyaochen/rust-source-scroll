@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "Arc 两段销毁时序：强计数析构数据，弱计数才还堆",
+  "subtitle": "Release 减计数与 Acquire fence 保证线程 A 读写全部 happens-before 线程 B 的 drop_in_place",
+  "badge": "时序漫话",
+  "width": 1080,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "t1", "label": "Thread A", "role": "持有 Arc #1", "tone": "blue", "icon": "server"},
+    {"id": "t2", "label": "Thread B", "role": "持有最后 Arc #2", "tone": "green", "icon": "crown"},
+    {"id": "inner", "label": "ArcInner<T>", "role": "strong=2, weak=2", "tone": "purple", "icon": "clock"},
+    {"id": "t3", "label": "Thread C", "role": "持有 Weak #1", "tone": "amber", "icon": "server"}
+  ],
+  "events": [
+    {"node": "t1", "t": 1.4, "kind": "dot", "label": "读/改内部 Mutex", "tone": "blue"},
+    {"node": "inner", "t": 4.8, "kind": "dot", "label": "strong: 1->0", "tone": "green"},
+    {"node": "t2", "t": 5.6, "kind": "dot", "label": "acquire!(strong)", "tone": "purple"},
+    {"node": "t2", "t": 6.8, "kind": "dot", "label": "drop_in_place(T)", "tone": "green"},
+    {"node": "inner", "t": 9.3, "kind": "dot", "label": "weak: 1->0 dealloc", "tone": "amber"}
+  ],
+  "messages": [
+    {"from": "t1", "to": "inner", "t1": 2.2, "t2": 3.2, "label": "strong.fetch_sub(1, Release) -> 2", "mono": true, "tone": "blue"},
+    {"from": "t2", "to": "inner", "t1": 3.8, "t2": 4.8, "label": "strong.fetch_sub(1, Release) -> 1", "mono": true, "tone": "green"},
+    {"from": "t2", "to": "inner", "t1": 7.2, "t2": 8.0, "label": "隐式 _weak drop: weak 2->1", "mono": true, "tone": "purple"},
+    {"from": "t3", "to": "inner", "t1": 8.3, "t2": 9.3, "label": "Weak::drop: fetch_sub(1, Rel)+Acq", "mono": true, "tone": "amber"}
+  ],
+  "callouts": [
+    {"node": "t2", "t": 6.2, "text": "仅最后一次强引用归零才触发 Acquire fence，非末次 drop 零额外屏障开销。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "来源：Rust 1.91.1 library/alloc/src/sync.rs (Arc::drop, drop_slow, Weak::drop)"
+}

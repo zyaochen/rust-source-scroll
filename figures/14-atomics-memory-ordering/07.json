@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "裸 swap 自旋、TTAS 轮询与超核抢占空转雪崩对照",
+  "subtitle": "TTAS 用只读 load(Relaxed) 压低总线风暴，但一旦持锁线程被 OS 抢占 4 ms 仍白烧全核",
+  "badge": "时序漫话",
+  "width": 1100,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "h", "label": "Holder (Core 0)", "role": "持锁线程", "tone": "blue", "icon": "crown"},
+    {"id": "lock", "label": "locked: AtomicBool", "role": "1 B 锁状态行", "tone": "purple", "icon": "clock"},
+    {"id": "w1", "label": "Waiter 1 (TTAS)", "role": "先 load 再 CAS", "tone": "green", "icon": "server"},
+    {"id": "w2", "label": "Waiter 2 (抢占态)", "role": "超核空转受害者", "tone": "red", "icon": "crash"}
+  ],
+  "events": [
+    {"node": "h", "t": 3.4, "t2": 6.4, "kind": "gc_pause", "label": "被 OS 抢占 1 时间片 (4 ms)", "pos": "above", "tone": "red"},
+    {"node": "w1", "t": 2.4, "kind": "dot", "label": "load(Relaxed) S态命中 + spin_loop", "tone": "green"},
+    {"node": "w2", "t": 5.0, "kind": "crash", "label": "4 核空转烧毁 16.0 ms 核时", "tone": "red"},
+    {"node": "h", "t": 7.6, "kind": "dot", "label": "恢复运行并 store(false, Release)", "tone": "blue"}
+  ],
+  "messages": [
+    {"from": "h", "to": "lock", "t1": 0.8, "t2": 1.6, "label": "swap(true, Acquire) -> false", "mono": true, "tone": "blue"},
+    {"from": "w1", "to": "lock", "t1": 2.0, "t2": 3.0, "label": "while load(Relaxed) { spin_loop() }", "mono": true, "tone": "green"},
+    {"from": "w2", "to": "lock", "t1": 3.8, "t2": 6.0, "label": "盲目 swap(true) 持续打失效", "mono": true, "tone": "red", "dashed": true},
+    {"from": "h", "to": "lock", "t1": 7.6, "t2": 8.6, "label": "store(false, Release)", "mono": true, "tone": "blue"},
+    {"from": "w1", "to": "lock", "t1": 8.8, "t2": 9.6, "label": "CAS_weak(false->true, Acq)", "mono": true, "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "w2", "t": 5.8, "text": "C=4 核跑 T=8 线程时，单次 4 ms 抢占白烧 16.0 ms 核时，等于 200 万次 Linux futex Mutex 加锁开销。", "side": "bottom", "tone": "red"}
+  ],
+  "note": "来源：Mara Bos Ch.4/Ch.9、core/src/hint.rs @1.91.1 与 calc/14.py 输出。"
+}

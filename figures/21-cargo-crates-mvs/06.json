@@ -1,0 +1,27 @@
+{
+  "type": "state_machine",
+  "title": "Feature Resolver 三代流转：隔离宿主与 MSRV",
+  "subtitle": "从 v1 的全局无差别并集，演进到 v2 三维隔离与 v3 的 rust-version 感知选择",
+  "badge": "状态流转",
+  "row_height": 176,
+  "states": [
+    {"id": "v1", "label": "Resolver v1", "sub": "Edition 2015/2018 全局特性并集", "row": 0, "col": 0, "tone": "amber", "icon": "server"},
+    {"id": "v2", "label": "Resolver v2", "sub": "Rust 1.51 / Ed. 2021 宿主与目标隔离", "row": 0, "col": 1, "tone": "blue", "icon": "bolt"},
+    {"id": "v3", "label": "Resolver v3", "sub": "Rust 1.84 / Ed. 2024 MSRV 感知", "row": 1, "col": 1, "tone": "green", "icon": "crown"},
+    {"id": "err", "label": "特性冲突 / MSRV 断层", "sub": "no_std 被宏污染或旧 rustc 拒载", "row": 1, "col": 0, "tone": "red", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "v1", "to": "v2", "label": "resolver = \"2\"", "tone": "blue", "curve": -20},
+    {"from": "v2", "to": "v3", "label": "resolver = \"3\"", "tone": "green", "curve": 28},
+    {"from": "v1", "to": "err", "label": "proc-macro 带入 std", "tone": "red", "curve": -26},
+    {"from": "v2", "to": "err", "label": "上游升 MSRV (无 fallback)", "tone": "red", "style": "dashed", "curve": -24},
+    {"from": "err", "to": "v3", "label": "声明 rust-version + v3", "tone": "green", "curve": 22}
+  ],
+  "guards_title": "Feature 累加不变量（Additive Feature Guards）",
+  "guards": [
+    "任何 feature 只能增加能力、不得禁用功能；互斥特性在 Workspace 联合构建中必然失效",
+    "Resolver v2/v3 隔离三类边界：非活动 target、build/proc-macro 宿主与 dev-dependencies",
+    "crates.io 单包上限 300 features；用 dep:foo 与 foo?/bar 阻断隐式同名特性泄漏（Rust 1.60+）"
+  ],
+  "note": "来源：The Cargo Book Features / Resolver、Rust 1.51/1.60/1.84/1.85 发布说明。"
+}

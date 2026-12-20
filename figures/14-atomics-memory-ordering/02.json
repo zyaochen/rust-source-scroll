@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "Release-Acquire 铸成跨线程因果边，Relaxed 放任乱序",
+  "subtitle": "仅当 Acquire 读观测到对应 Release 写的值时，写前非原子数据才对读后严格可见",
+  "badge": "时序漫话",
+  "width": 1100,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "t1", "label": "Thread 1", "role": "发布方（写者）", "tone": "blue", "icon": "server"},
+    {"id": "flag", "label": "READY: AtomicBool", "role": "同步标志位", "tone": "purple", "icon": "clock"},
+    {"id": "t2", "label": "Thread 2 (Acquire)", "role": "合规订阅方", "tone": "green", "icon": "crown"},
+    {"id": "t3", "label": "Thread 3 (Relaxed)", "role": "弱序误用方", "tone": "red", "icon": "crash"}
+  ],
+  "events": [
+    {"node": "t1", "t": 1.2, "kind": "dot", "label": "DATA = 42（非原子写）", "tone": "blue"},
+    {"node": "flag", "t": 3.4, "kind": "dot", "label": "READY = true 生效", "tone": "purple"},
+    {"node": "t2", "t": 6.6, "kind": "dot", "label": "读 DATA == 42（必可见）", "tone": "green"},
+    {"node": "t3", "t": 8.6, "kind": "crash", "label": "ARM64 乱序：读到旧 DATA = 0", "tone": "red"}
+  ],
+  "messages": [
+    {"from": "t1", "to": "flag", "t1": 2.2, "t2": 3.4, "label": "store(true, Release) [STLR]", "mono": true, "tone": "blue"},
+    {"from": "flag", "to": "t2", "t1": 4.2, "t2": 5.4, "label": "load(Acquire)==true [LDAR]", "mono": true, "tone": "green"},
+    {"from": "flag", "to": "t3", "t1": 6.4, "t2": 7.6, "label": "load(Relaxed)==true [LDR]", "mono": true, "tone": "red", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "t2", "t": 4.9, "text": "synchronizes-with 建立：DATA=42 happens-before 读 DATA，杜绝数据竞争 UB。", "side": "top", "tone": "green"},
+    {"node": "t3", "t": 7.8, "text": "缺 Acquire 半屏障：无跨线程 happens-before，ARM64 与编译器均可提前读 DATA。", "side": "bottom", "tone": "red"}
+  ],
+  "note": "来源：Mara Bos Ch.3 (memory-ordering.html) 与 core/src/sync/atomic.rs @1.91.1。"
+}

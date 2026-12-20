@@ -1,0 +1,68 @@
+{
+  "type": "log_tape",
+  "title": "JumpThreading 把浮点 -0.0 当整型位模式折叠致分支翻转",
+  "subtitle": "Rust 1.78–1.80.0 仅在 --release（mir_opt_level=2）触发；1.80.1 禁用浮点等值线程化",
+  "badge": "误编译剖面",
+  "panels": [
+    {
+      "label": "(a) Rust 1.80.0 误编译：u.inf() = -0.0，JumpThreading 按 u128 位模式比对 +0.0 判不等",
+      "replicas": [
+        {
+          "label": "IEEE 754 语义",
+          "role": "f64 真实值",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "+0.0=0x0000..", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "-0.0=0x8000..", "state": "committed"},
+            {"idx": 3, "term": 1, "cmd": "-0.0==0.0:true", "state": "committed"}
+          ]
+        },
+        {
+          "label": "ScalarInt 折叠",
+          "role": "1.80.0 错误推导",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "0x8000!=0x0000", "state": "conflict"},
+            {"idx": 2, "term": 1, "cmd": "t 折成 false", "state": "conflict"},
+            {"idx": 3, "term": 1, "cmd": "错跳 else 分支", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "inari 区间库 --release 打印出矛盾输出 `-0 true / -0`，而 debug（mir_opt_level=1）不跑该 pass"
+    },
+    {
+      "label": "(b) Rust 1.80.1 修复（PR #128271）：jump_threading.rs:524 遇 is_floating_point() 直接提前返回",
+      "replicas": [
+        {
+          "label": "NaN 语义对照",
+          "role": "另一类位模式陷阱",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "qNaN=0x7ff8..", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "位等:true / IEEE:false", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "1.80.1–1.91.1 护栏",
+          "role": "jump_threading.rs",
+          "icon": "crown",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "整型继续折叠", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "浮点早退 return", "state": "committed"},
+            {"idx": 3, "term": 1, "cmd": "MAX_COST=100", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "相似教训重演于 Rust 1.96.1（#158206）：SimplifyComparisonIntegral 误删同块仍被读取的 bool 赋值"
+    }
+  ],
+  "note": "来源：Rust 1.80.1 公告、PR #128271、jump_threading.rs @1.91.1、calc/20.py 输出。"
+}

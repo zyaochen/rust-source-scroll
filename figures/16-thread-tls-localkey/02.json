@@ -1,0 +1,32 @@
+{
+  "type": "spacetime",
+  "title": "LocalKey::with 闭包锁死借用寿命并拦截析构期重入",
+  "subtitle": "Thunk 指针仅产出闭包内有效的 &T；线程退出后槽位转入 Destroyed，再访问返回 AccessError",
+  "badge": "时序漫话",
+  "width": 1080,
+  "lane_height": 94,
+  "nodes": [
+    {"id": "caller", "label": "业务线程", "role": "调用 with / try_with", "tone": "blue", "icon": "server"},
+    {"id": "key", "label": "LocalKey<T>", "role": "fn thunk 入口", "tone": "teal", "icon": "clock"},
+    {"id": "slot", "label": "TLS 槽位", "role": "State + MaybeUninit<T>", "tone": "green", "icon": "crown"},
+    {"id": "dtor", "label": "OS 退出钩子", "role": "atexit / _tlv / XLB", "tone": "amber", "icon": "crash"}
+  ],
+  "events": [
+    {"node": "slot", "t": 1.6, "kind": "dot", "label": "Initial -> Alive", "tone": "green"},
+    {"node": "caller", "t": 2.4, "t2": 4.2, "kind": "gc_pause", "label": "闭包持有 &T（不可逃逸）", "pos": "above", "tone": "blue"},
+    {"node": "slot", "t": 6.4, "kind": "dot", "label": "先置 Destroyed", "tone": "amber"},
+    {"node": "dtor", "t": 7.6, "kind": "crash", "label": "重入返回 null -> Err", "tone": "red"}
+  ],
+  "messages": [
+    {"from": "caller", "to": "key", "t1": 0.6, "t2": 1.4, "label": "with(|v| ...)", "mono": true, "tone": "blue"},
+    {"from": "key", "to": "slot", "t1": 1.5, "t2": 2.2, "label": "get_or_init() 注册 dtor", "tone": "green"},
+    {"from": "slot", "to": "caller", "t1": 2.3, "t2": 2.8, "label": "&T（限于闭包作用域）", "tone": "blue"},
+    {"from": "dtor", "to": "slot", "t1": 5.6, "t2": 6.4, "label": "线程退出触发 destroy<T>", "tone": "amber"},
+    {"from": "slot", "to": "key", "t1": 6.8, "t2": 7.5, "label": "Drop 内再调 try_with", "tone": "red", "dashed": true},
+    {"from": "key", "to": "dtor", "t1": 7.7, "t2": 8.6, "label": "Err(AccessError) / with panic", "mono": true, "tone": "red"}
+  ],
+  "callouts": [
+    {"node": "slot", "t": 8.8, "text": "Drop 触发 panic 会落入 abort_on_dtor_unwind，直接 rtabort 终止进程。", "side": "bottom", "tone": "red"}
+  ],
+  "note": "来源：Rust 1.91.1 library/std/src/thread/local.rs 与 sys/thread_local/native/{eager,lazy}.rs。"
+}

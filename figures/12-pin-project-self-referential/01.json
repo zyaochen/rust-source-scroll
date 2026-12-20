@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "Rust Pin 四代演进：从库契约走向语言别名隔离",
+  "subtitle": "2018 年 RFC 2349 借库类型解围 async/await，七年间逐层补齐宏、const 与 noalias 语义",
+  "badge": "演进链",
+  "width": 1160,
+  "cols": 4,
+  "steps": [
+    {
+      "era": "Rust 1.33 (2019)",
+      "title": "Pin/Unpin 库契约落地",
+      "problem": "async 状态机跨 await 自引用，移动即悬垂",
+      "breakthrough": "RFC 2349 以 #[repr(transparent)] 透明壳锁住 &mut",
+      "new_pain": "缺字段投影与栈固定宏，手写 unsafe 易漏边界",
+      "tone": "slate"
+    },
+    {
+      "era": "Rust 1.39–1.68",
+      "title": "宏投影与局部 pin! 补齐",
+      "problem": "组合器投影繁琐，旧 pin_mut! 依赖宏阴影技巧",
+      "breakthrough": "pin-project-lite 落地，1.68 稳定 core::pin::pin!",
+      "new_pain": "Pin::as_deref_mut 缺失，const 上下文不可用",
+      "tone": "amber"
+    },
+    {
+      "era": "Rust 1.84 (2025)",
+      "title": "const_pin 与嵌套解引用",
+      "problem": "嵌套 Pin<&mut Pin<P>> 投影冗长且静态构筑受限",
+      "breakthrough": "稳定 Pin::as_deref_mut 与 8 项 const Pin API",
+      "new_pain": "&mut !Unpin 的 noalias 启发式仍是临时补丁",
+      "tone": "blue"
+    },
+    {
+      "era": "Rust 1.91 Nightly",
+      "title": "UnsafePinned 正式隔离",
+      "problem": "Unpin 为安全 trait，误实现会重新激活 LLVM noalias",
+      "breakthrough": "RFC 3467 引入 UnsafePinned<T> 与 UnsafeUnpin",
+      "new_pain": "吸收 UnsafeCell 阻断 niche，尚在 #125735 推进",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "稳定版工程路线（Rust 1.91）",
+      "detail": "局部用 core::pin::pin!，组合器用 pin-project-lite >= 0.2.19，替代已归档 pin-utils",
+      "tone": "blue"
+    },
+    {
+      "title": "语言演进路线（Nightly / 提案）",
+      "detail": "UnsafePinned(#125735) 解耦别名规则，AsyncIterator(#79024) 与 Pinned places 探索原生投影",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "架构便签",
+      "text": "Pin 并非编译器魔法：它只是借类型系统收回 &mut 出口；真正影响 LLVM noalias 优化的是 UnsafeUnpin 与 PhantomPinned。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：RFC 2349、Rust 1.33/1.68/1.84 发布说明、RFC 3467 与 library/core/src/pin.rs @1.91.1。"
+}

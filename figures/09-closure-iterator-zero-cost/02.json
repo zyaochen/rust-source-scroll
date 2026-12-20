@@ -1,0 +1,68 @@
+{
+  "type": "log_tape",
+  "title": "闭包捕获布局：Edition 2018 整捕获 vs 2021 分离捕获",
+  "subtitle": "对 80 B Record 仅读 r.id 时，Edition 2021 将 move 闭包从 80 B 压至 8 B 并释放其余字段借用",
+  "badge": "内存剖面",
+  "panels": [
+    {
+      "label": "(a) 非 move 闭包 || r.id + 1：借用范围从整结构 80 B 缩至单字段 8 B",
+      "replicas": [
+        {
+          "label": "Ed.2018 借用",
+          "role": "整捕获 8 B ptr",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 2018, "cmd": "&Record (锁80B)", "state": "conflict"},
+            {"idx": 2, "term": 2018, "cmd": "payload: 阻塞", "state": "conflict"},
+            {"idx": 3, "term": 2018, "cmd": "tag: 阻塞", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "Ed.2021 借用",
+          "role": "分离捕获 8 B ptr",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 2021, "cmd": "&r.id (仅8B)", "state": "committed"},
+            {"idx": 2, "term": 2021, "cmd": "payload: 可&mut", "state": "committed"},
+            {"idx": 3, "term": 2021, "cmd": "tag: 可&mut", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "两者闭包结构均为 8 B 指针，但 Edition 2021 不再锁死 payload (64 B) 与 tag (4 B)"
+    },
+    {
+      "label": "(b) move || r.id + 1 闭包结构实占字节：80 B 压至 8 B（10.0× 缩减）",
+      "replicas": [
+        {
+          "label": "Ed.2018 move",
+          "role": "80 B 整搬运",
+          "icon": "server",
+          "tone": "red",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 8, "cmd": "id: u64 (8B)", "state": "conflict"},
+            {"idx": 2, "term": 64, "cmd": "payload (64B)", "state": "conflict"},
+            {"idx": 3, "term": 4, "cmd": "tag (4B)", "state": "conflict"},
+            {"idx": 4, "term": 4, "cmd": "flags+pad (4B)", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "Ed.2021 move",
+          "role": "仅搬运 8 B",
+          "icon": "crown",
+          "tone": "blue",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 8, "cmd": "r.id: u64 (8B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "无捕获闭包 |x| x+1 为 0 B (ZST)；Box<dyn Fn> 额外增加 16 B 胖指针 + 堆环境"
+    }
+  ],
+  "note": "来源：compiler/rustc_hir_typeck/src/upvar.rs @1.91.1、RFC 2229 与 calc/09.py 输出。"
+}

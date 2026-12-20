@@ -1,0 +1,73 @@
+{
+  "type": "matrix_diff",
+  "title": "五大平台 TLS 后端与析构钩子对照：越贴近 OS 坑越隐蔽",
+  "subtitle": "Rust 1.91.1 在 sys/thread_local 下按平台分派不同注册路径，各自对应不同故障边界",
+  "badge": "平台对照",
+  "width": 1140,
+  "name_col_width": 195,
+  "name_col_title": "目标平台",
+  "columns": ["存储后端", "析构注册机制", "槽位/轮次约束", "高频线上雷区"],
+  "rows": [
+    {
+      "name": "Linux glibc ≥ 2.18",
+      "subtitle": "target_thread_local",
+      "badge": "主力服务端",
+      "tone": "blue",
+      "cells": [
+        "ELF .tdata/.tbss (%fs/%tpidr)",
+        "弱链接 __cxa_thread_atexit_impl",
+        "静态 TLS 预留 2,048 B / 512 B",
+        "cdylib 遭 DF_1_NODELETE 禁 dlclose"
+      ]
+    },
+    {
+      "name": "Linux glibc 2.17 / musl",
+      "subtitle": "fallback list",
+      "badge": "旧版回退",
+      "tone": "amber",
+      "cells": [
+        "原生 TLS + thread_local DTORS",
+        "单 LazyKey (pthread_key_create)",
+        "glibc 上限 1,024 键；POSIX ≥ 128",
+        "dlclose 后线程退出 SIGSEGV (#91979)"
+      ]
+    },
+    {
+      "name": "macOS / Apple",
+      "subtitle": "guard/apple.rs",
+      "badge": "桌面开发",
+      "tone": "teal",
+      "cells": [
+        "Mach-O 原生 TLS + DTORS Vec",
+        "_tlv_atexit 单次注册 run_dtors",
+        "析构期内不可再调 _tlv_atexit",
+        "全局分配器禁含析构 TLS（rtabort）"
+      ]
+    },
+    {
+      "name": "Windows",
+      "subtitle": "guard/windows.rs",
+      "badge": "高危死锁",
+      "tone": "red",
+      "cells": [
+        "PE 原生 TLS / TlsAlloc 退化",
+        ".CRT$XLB PE 回调 + read_volatile",
+        "TlsAlloc 限 1,088；清理最多 5 轮",
+        "持 Loader Lock 跑析构，同步即死锁"
+      ]
+    },
+    {
+      "name": "Wasm (无 atomics)",
+      "subtitle": "no_threads.rs",
+      "badge": "单线程直落",
+      "tone": "green",
+      "cells": [
+        "退化普通全局 static（零同步）",
+        "无线程退出概念，enable() 空实现",
+        "无槽位上限，不释放 TLS 内存",
+        "多实例复用线性内存须手动清理状态"
+      ]
+    }
+  ],
+  "note": "来源：Rust 1.91.1 library/std/src/sys/thread_local/{mod,destructors/*,guard/*,key/*,no_threads}.rs。"
+}

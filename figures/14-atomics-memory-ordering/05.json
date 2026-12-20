@@ -1,0 +1,73 @@
+{
+  "type": "matrix_diff",
+  "title": "x86-64 TSO 与 ARM64 汇编落地对照：哪档序才真花钱",
+  "subtitle": "x86-64 仅 SeqCst 写升级为 XCHG，ARM64 则把 Acquire/Release 与 SeqCst 映射到同组指令",
+  "badge": "硬核对照",
+  "width": 1140,
+  "name_col_width": 190,
+  "name_col_title": "Rust 原子操作",
+  "columns": ["x86-64 (TSO)", "ARM64 v8.0 (LL/SC)", "ARM64 v8.1+ (LSE)", "硬件代价要点"],
+  "rows": [
+    {
+      "name": "load(Relaxed / Acq / SeqCst)",
+      "subtitle": "原子读",
+      "badge": "高频热路径",
+      "tone": "blue",
+      "cells": [
+        "三档全为普通 MOV",
+        "Relaxed: LDR；Acq/SeqCst: LDAR",
+        "同左（LDAR 对齐 RCsc）",
+        "ARM64 Relaxed 省半屏障，Acq 与 SeqCst 同价"
+      ]
+    },
+    {
+      "name": "store(Relaxed / Rel)",
+      "subtitle": "非全序写",
+      "badge": "写缓冲",
+      "tone": "teal",
+      "cells": [
+        "两档全为普通 MOV",
+        "Relaxed: STR；Release: STLR",
+        "同左",
+        "x86-64 免费获 Release；ARM64 需 STLR 排空前序"
+      ]
+    },
+    {
+      "name": "store(SeqCst)",
+      "subtitle": "全序写",
+      "badge": "x86 涨价点",
+      "tone": "red",
+      "cells": [
+        "升级为 XCHG（隐含 LOCK）",
+        "仍为 STLR（不额外加栅栏）",
+        "仍为 STLR",
+        "x86-64 上 SeqCst 写触发写缓冲排空，比 Release 贵"
+      ]
+    },
+    {
+      "name": "fetch_add / CAS (AcqRel / SeqCst)",
+      "subtitle": "读改写 RMW",
+      "badge": "核间争用",
+      "tone": "amber",
+      "cells": [
+        "均为 LOCK ADD / LOCK CMPXCHG",
+        "LDAXR + ADD/CMP + STLXR 循环",
+        "单指令 LDADDAL / CASAL",
+        "x86 AcqRel 与 SeqCst 同指令；LSE 大幅压低争用重试"
+      ]
+    },
+    {
+      "name": "fence(Acq/Rel vs SeqCst)",
+      "subtitle": "独立内存栅栏",
+      "badge": "强弱分水岭",
+      "tone": "purple",
+      "cells": [
+        "Acq/Rel 零指令；SeqCst: MFENCE",
+        "Acq: DMB ISHLD；Rel/Seq: DMB ISH",
+        "同左",
+        "compiler_fence 全平台零指令，绝不阻止 CPU 乱序"
+      ]
+    }
+  ],
+  "note": "来源：Mara Bos Ch.7 (hardware.html) 与 core/src/sync/atomic.rs @1.91.1。"
+}

@@ -1,0 +1,33 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "Vec::from_iter 特化派发：从 19 次扩容压到 0 分配",
+  "subtitle": "收集 1,000,000 个 u64（7.63 MiB）时，TrustedLen 与 InPlaceIterable 依次剥离堆分配与复制开销",
+  "badge": "特化拓扑",
+  "body_height": 480,
+  "nodes": [
+    {"id": "from_iter", "label": "FromIterator", "tag": "collect() 入口", "angle": -90, "tone": "blue", "icon": "crown"},
+    {"id": "generic", "label": "Generic 回退", "tag": "19次分配 / 8.00MiB拷贝", "angle": -18, "tone": "red", "icon": "server"},
+    {"id": "trusted", "label": "TrustedLen", "tag": "1次精确分配 7.63MiB", "angle": 54, "tone": "amber", "icon": "server"},
+    {"id": "inplace", "label": "InPlaceCollect", "tag": "0分配 / 峰值7.63MiB", "angle": 126, "tone": "green", "icon": "crown"},
+    {"id": "vec_into", "label": "vec::IntoIter", "tag": "直接复原 O(1)", "angle": 198, "tone": "purple", "icon": "server"}
+  ],
+  "groups": [
+    {"label": "SpecFromIterNested（需新分配）", "members": ["generic", "trusted"], "tone": "amber"},
+    {"label": "SpecFromIter 原地复原（0 新分配）", "members": ["inplace", "vec_into"], "tone": "green"}
+  ],
+  "edges": [
+    {"from": "from_iter", "to": "generic", "label": "size_hint 无保证", "tone": "red", "curve": 14},
+    {"from": "from_iter", "to": "trusted", "label": "I: TrustedLen", "tone": "amber", "curve": -14},
+    {"from": "from_iter", "to": "inplace", "label": "SourceIter + InPlaceIterable", "tone": "green", "curve": 14},
+    {"from": "from_iter", "to": "vec_into", "label": "len >= cap/2", "tone": "purple", "curve": -14}
+  ],
+  "side_notes": [
+    {
+      "title": "原地收集门槛",
+      "text": "要求 SourceIter 源自 Vec/Box/BinaryHeap、适配器实现 InPlaceIterable 且满足对齐与布局约束（align_of::<T>() >= align_of::<U>()）。",
+      "tone": "green"
+    }
+  ],
+  "note": "来源：library/alloc/src/vec/{spec_from_iter,spec_from_iter_nested,in_place_collect}.rs @1.91.1 与 calc/09.py。"
+}

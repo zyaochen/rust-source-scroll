@@ -1,0 +1,33 @@
+{
+  "type": "spacetime",
+  "title": "同一重入路径下 RefCell 崩溃与 LazyLock 永久死锁对照",
+  "subtitle": "单线程 RefCell 靠 isize=-1 立刻 panic 暴露现场，多线程 LazyLock 则在 futex_wait 静默挂死全部 Worker",
+  "badge": "时序对照",
+  "width": 1120,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "t1", "label": "Thread 1 (RefCell)", "role": "单线程回调重入", "tone": "amber", "icon": "server"},
+    {"id": "rc", "label": "RefCell<OpState>", "role": "borrow: Cell<isize>", "tone": "amber", "icon": "server"},
+    {"id": "w1", "label": "Worker 1 (Lazy)", "role": "初始化 CONFIG", "tone": "blue", "icon": "server"},
+    {"id": "cfg", "label": "LazyLock CONFIG", "role": "Linux 4 B futex", "tone": "red", "icon": "clock"},
+    {"id": "w2", "label": "Workers 2..8", "role": "200 req/s 涌入", "tone": "red", "icon": "zzz"}
+  ],
+  "events": [
+    {"node": "rc", "t": 2.0, "kind": "dot", "label": "isize: 0 -> -1", "tone": "amber"},
+    {"node": "t1", "t": 4.8, "kind": "crash", "label": "panic: BorrowMutError", "tone": "red"},
+    {"node": "cfg", "t": 2.0, "kind": "dot", "label": "state=1 (RUNNING)", "tone": "blue"},
+    {"node": "w1", "t": 5.0, "t2": 9.2, "kind": "gc_pause", "label": "futex_wait(state=5) 永久阻塞", "pos": "above", "tone": "red"},
+    {"node": "w2", "t": 6.4, "t2": 9.2, "kind": "gc_pause", "label": "35 ms 内 7 线程全挂死", "pos": "below", "tone": "red"}
+  ],
+  "messages": [
+    {"from": "t1", "to": "rc", "t1": 0.8, "t2": 1.8, "label": "borrow_mut()", "mono": true, "tone": "amber"},
+    {"from": "t1", "to": "rc", "t1": 3.2, "t2": 4.4, "label": "回调重入 borrow_mut()", "mono": true, "tone": "red", "dashed": true},
+    {"from": "w1", "to": "cfg", "t1": 0.8, "t2": 1.8, "label": "CAS 3 -> 1", "mono": true, "tone": "blue"},
+    {"from": "w1", "to": "cfg", "t1": 3.4, "t2": 4.7, "label": "METRICS 回调重入 *CONFIG", "mono": true, "tone": "red", "dashed": true},
+    {"from": "w2", "to": "cfg", "t1": 5.4, "t2": 6.3, "label": "7 Worker 排队等待", "tone": "red"}
+  ],
+  "callouts": [
+    {"node": "cfg", "t": 7.8, "text": "0% CPU 且无 panic 日志，须等 30.0 s 探针失败重启（丢弃 6,000 请求）。", "side": "bottom", "tone": "red"}
+  ],
+  "note": "来源：calc/15.py 算例、library/std/src/sys/sync/once/futex.rs @1.91.1 与 deno#25515。"
+}

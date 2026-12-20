@@ -1,0 +1,32 @@
+{
+  "type": "spacetime",
+  "title": "指针 Provenance 时序：整转断链与 Strict Provenance 对比",
+  "subtitle": "同地址不等于同权限：with_addr 继承原分配权限，经整数盲转或中间 &mut 重借均会令旧裸指针失效",
+  "badge": "来源时序",
+  "width": 1140,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "alloc", "label": "Allocation", "role": "x: u64 = 10", "tone": "blue", "icon": "server"},
+    {"id": "raw1", "label": "p1: *mut u64", "role": "Tag #1 写权限", "tone": "green", "icon": "crown"},
+    {"id": "int", "label": "usize 标签", "role": "低位打标/掩码", "tone": "amber", "icon": "clock"},
+    {"id": "ref2", "label": "r2: &mut u64", "role": "Tag #2 独占借", "tone": "red", "icon": "crash"}
+  ],
+  "events": [
+    {"node": "alloc", "t": 1.0, "kind": "dot", "label": "创建分配 #1", "tone": "blue"},
+    {"node": "int", "t": 3.5, "kind": "dot", "label": "低 3 位写入 tag", "tone": "amber"},
+    {"node": "ref2", "t": 7.0, "kind": "dot", "label": "独占写入 pop #1", "tone": "red"},
+    {"node": "raw1", "t": 9.2, "kind": "crash", "label": "写回触发 Miri UB", "tone": "red"}
+  ],
+  "messages": [
+    {"from": "alloc", "to": "raw1", "t1": 1.2, "t2": 2.2, "label": "&raw mut x (Tag #1)", "mono": true, "tone": "green"},
+    {"from": "raw1", "to": "int", "t1": 2.5, "t2": 3.3, "label": "p1.addr() (1.84 不暴露)", "mono": true, "tone": "blue"},
+    {"from": "int", "to": "raw1", "t1": 4.0, "t2": 5.0, "label": "p1.with_addr(a & !7) 保留 #1", "mono": true, "tone": "green"},
+    {"from": "alloc", "to": "ref2", "t1": 5.6, "t2": 6.6, "label": "新铸 &mut x (Tag #2)", "mono": true, "tone": "red"},
+    {"from": "raw1", "to": "alloc", "t1": 7.8, "t2": 8.9, "label": "*p1 = 99 (旧 Tag 已废)", "mono": true, "tone": "red", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "raw1", "t": 4.6, "text": "Strict Provenance：p1.map_addr(...) 既可复用对齐低位，又绝不丢失分配 #1 的合法来源。", "side": "top", "tone": "green"},
+    {"node": "ref2", "t": 8.2, "text": "即便地址完全相同，一旦中间通过 r2 发生独占访问，Stacked/Tree Borrows 即撤销旧指针 p1 权限。", "side": "bottom", "tone": "red"}
+  ],
+  "note": "来源：Rust 1.84 Strict Provenance、Ralf Jung Provenance (2020) 与 Stacked/Tree Borrows。"
+}

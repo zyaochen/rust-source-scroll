@@ -1,0 +1,69 @@
+{
+  "type": "log_tape",
+  "title": "Layout 不变量与 GlobalAlloc 四方法契约剖面",
+  "subtitle": "两帧对照 GlobalAlloc 的零字节禁区与 Global/Allocator 的安全拦截层",
+  "badge": "契约剖面",
+  "panels": [
+    {
+      "label": "(a) Layout 合法性门槛（64 位）与 GlobalAlloc 原始契约",
+      "replicas": [
+        {
+          "label": "Layout 字段",
+          "role": "core/alloc/layout.rs",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "size: usize", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "align=2^k", "state": "committed"},
+            {"idx": 3, "term": 1, "cmd": "round<=isize::MAX", "state": "committed"}
+          ]
+        },
+        {
+          "label": "GlobalAlloc",
+          "role": "稳定自 Rust 1.28",
+          "icon": "crash",
+          "tone": "amber",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "alloc/dealloc", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "realloc/zeroed", "state": "committed"},
+            {"idx": 3, "term": 2, "cmd": "size==0 -> UB", "state": "conflict"},
+            {"idx": 4, "term": 2, "cmd": "unwind -> UB", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "GlobalAlloc::alloc 禁止传入 0 B（由调用方拦截），且符号标 #[rustc_nounwind] 禁止展开"
+    },
+    {
+      "label": "(b) alloc::Global 适配层：先拦 0 B 返 dangling，再下发 __rust_alloc",
+      "replicas": [
+        {
+          "label": "Global::alloc",
+          "role": "alloc/src/alloc.rs",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "0 B -> dangling", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": ">0 B -> __rust_*", "state": "committed"},
+            {"idx": 3, "term": 1, "cmd": "null -> AllocError", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Optimizer",
+          "role": "LLVM 消除许可",
+          "icon": "server",
+          "tone": "purple",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "死堆块可消除", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "可提升至栈上", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "文档明示不得依赖分配副作用计数；Rust 1.91.1 下 64 位 align=4096 时最大 size 为 2^63-4096 B"
+    }
+  ],
+  "note": "来源：library/core/src/alloc/layout.rs、global.rs 与 library/alloc/src/alloc.rs @1.91.1。"
+}

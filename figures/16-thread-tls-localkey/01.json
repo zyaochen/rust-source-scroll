@@ -1,0 +1,61 @@
+{
+  "type": "evolution_chain",
+  "title": "Rust TLS 四代演进：从懒初始化走到 2×2 原生矩阵",
+  "subtitle": "十年间 LocalKey 接口保持兼容，底层却经历安全访问、零开销 const 与 sys/thread_local 重写",
+  "badge": "演进链",
+  "cols": 4,
+  "steps": [
+    {
+      "era": "Rust 1.0–1.26",
+      "title": "LocalKey + try_with 兜底",
+      "problem": "#[thread_local] 缺跨平台与析构保障",
+      "breakthrough": "thread_local! 闭包防逃逸；1.26 加 try_with 捕获 AccessError",
+      "new_pain": "每次访问都检懒初始化，热循环比 C 慢 2.04×",
+      "tone": "slate"
+    },
+    {
+      "era": "Rust 1.59 / 1.71",
+      "title": "const { ... } 消除懒检",
+      "problem": "matklad 基准暴露 487 ms vs 239 ms 差距",
+      "breakthrough": "1.59 稳定 const {}（1.71 补录文档），!Drop 类型直落原值",
+      "new_pain": "Cell/RefCell 仍需套 with 闭包，set 仍误触默认构造",
+      "tone": "amber"
+    },
+    {
+      "era": "Rust 1.73",
+      "title": "RFC 3184 便捷方法",
+      "problem": "with(|c| c.set(v)) 冗余且多跑一次默认初始化",
+      "breakthrough": "LocalKey<Cell/RefCell> 原生 get/set/with_borrow，set 跳默认 init",
+      "new_pain": "内部仍分两份静态存储且各平台实现分散",
+      "tone": "blue"
+    },
+    {
+      "era": "Rust 1.82–1.91",
+      "title": "sys/thread_local 重构",
+      "problem": "旧 Key/LazyKeyInner 展开膨胀、状态与值分离",
+      "breakthrough": "PR #126523 统一三层路由与 2×2 矩阵，! 类型折叠 Destroyed",
+      "new_pain": "cdylib dlclose 与 Windows Loader Lock 仍属跨平台硬边界",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "按实例与异步延伸",
+      "detail": "thread_local crate 解决每实例动态槽；tokio::task_local! 在每次 poll 换入换出任务槽",
+      "tone": "teal"
+    },
+    {
+      "title": "内核态 Per-CPU 路线",
+      "detail": "Rust for Linux 绕开用户态 %fs，用 .data..percpu + CpuGuard 禁抢占守住单核别名",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "关键分水岭",
+      "text": "加 const {} 且类型 !Drop 后，native 路径只剩 #[thread_local] static VAL: T，状态字节与析构注册一并归零。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：Rust 1.26/1.71/1.73 发布说明、RFC 3184、PR #126523 与 Rust 1.91.1 library/std/src/sys/thread_local/。"
+}

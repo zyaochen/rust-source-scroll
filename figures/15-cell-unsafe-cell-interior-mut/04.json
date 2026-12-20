@@ -1,0 +1,99 @@
+{
+  "type": "log_tape",
+  "title": "64 位平台 Cell、RefCell 与守卫内存布局剖面",
+  "subtitle": "repr(transparent) 保持 0 B 税，RefCell 的 8 B isize 会让小字节载荷暴涨 16 倍",
+  "badge": "布局剖面",
+  "panels": [
+    {
+      "label": "(a) UnsafeCell / Cell 零开销布局 vs RefCell 8 B 借用计数与对齐填充（64 位）",
+      "replicas": [
+        {
+          "label": "Cell<u8>",
+          "role": "1 B (+0 B)",
+          "icon": "server",
+          "tone": "green",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "u8 (1B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Cell<u64>",
+          "role": "8 B (+0 B)",
+          "icon": "server",
+          "tone": "green",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "u64 (8B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "RefCell<u8>",
+          "role": "16 B (+1500%)",
+          "icon": "server",
+          "tone": "red",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "borrow:isize(8B)", "state": "conflict"},
+            {"idx": 2, "term": 1, "cmd": "u8(1B)+pad(7B)", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "RefCell<u64>",
+          "role": "16 B (+100%)",
+          "icon": "server",
+          "tone": "amber",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "borrow:isize(8B)", "state": "pending"},
+            {"idx": 2, "term": 1, "cmd": "value:u64(8B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "debug_refcell 特性开启时，RefCell 额外增加 8 B Location 指针，RefCell<u64> 升至 24 B"
+    },
+    {
+      "label": "(b) OnceCell 享受 niche 零标签优化 vs OnceLock / RefMut 固定元数据布局",
+      "replicas": [
+        {
+          "label": "OnceCell<Box>",
+          "role": "8 B (+0 B)",
+          "icon": "crown",
+          "tone": "green",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "Option<Box>(8B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "OnceLock<Box>",
+          "role": "16 B (+8 B)",
+          "icon": "server",
+          "tone": "blue",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "Once(4B)+pad(4B)", "state": "pending"},
+            {"idx": 2, "term": 1, "cmd": "MaybeUninit(8B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "RefMut<u64>",
+          "role": "16 B (2 words)",
+          "icon": "server",
+          "tone": "blue",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "NonNull<T>(8B)", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "&Cell<isize>(8B)", "state": "pending"}
+          ]
+        },
+        {
+          "label": "RefMut<[u8]>",
+          "role": "24 B (3 words)",
+          "icon": "server",
+          "tone": "amber",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "ptr(8B)", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "len(8B)", "state": "committed"},
+            {"idx": 3, "term": 1, "cmd": "&Cell<isize>(8B)", "state": "pending"}
+          ]
+        }
+      ],
+      "callout": "OnceLock 分离了 4 B futex Once 与 MaybeUninit，无法复用 Box/String 的空指针 niche"
+    }
+  ],
+  "note": "来源：calc/15.py 复算与 library/core/src/cell.rs、once_lock.rs @1.91.1。"
+}

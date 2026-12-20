@@ -1,0 +1,76 @@
+{
+  "type": "log_tape",
+  "title": "同一结构体四种 repr 字节剖面：填充占比从 0% 到 81.2%",
+  "subtitle": "PacketMeta { tag: u8, id: u64, flags: u16, active: bool }（纯载荷 12 B）在 64 位目标下的偏移与百万实例占用",
+  "badge": "字节剖面",
+  "width": 1160,
+  "panels": [
+    {
+      "label": "(a) #[repr(C)]（24 B，填充 50.0%）vs #[repr(Rust)] 自动重排（16 B，填充 25.0%）",
+      "replicas": [
+        {
+          "label": "#[repr(C)]",
+          "role": "24 B / 22.9 MiB",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 6,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "tag 1B", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "pad 7B", "state": "conflict"},
+            {"idx": 3, "term": 8, "cmd": "id 8B", "state": "committed"},
+            {"idx": 4, "term": 16, "cmd": "flags 2B", "state": "committed"},
+            {"idx": 5, "term": 18, "cmd": "act 1B", "state": "committed"},
+            {"idx": 6, "term": 19, "cmd": "pad 5B", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "#[repr(Rust)]",
+          "role": "16 B / 15.3 MiB",
+          "icon": "crown",
+          "tone": "blue",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "id 8B", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "flags 2B", "state": "committed"},
+            {"idx": 3, "term": 10, "cmd": "tag 1B", "state": "committed"},
+            {"idx": 4, "term": 11, "cmd": "act 1B", "state": "committed"},
+            {"idx": 5, "term": 12, "cmd": "pad 4B", "state": "pending"}
+          ]
+        }
+      ],
+      "callout": "按对齐降序重排后，100 万个实例从 22.9 MiB 降至 15.3 MiB（-33.3%），每条 64 B 缓存行可装 4.00 个（原 2.67 个）"
+    },
+    {
+      "label": "(b) #[repr(C, packed)]（12 B，零填充但非对齐）vs #[repr(C, align(64))]（64 B 防伪共享）",
+      "replicas": [
+        {
+          "label": "C, packed",
+          "role": "12 B / 11.4 MiB",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "tag@0", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "id@1 非对齐", "state": "conflict"},
+            {"idx": 3, "term": 9, "cmd": "flags@9 非对齐", "state": "conflict"},
+            {"idx": 4, "term": 11, "cmd": "act@11", "state": "committed"}
+          ]
+        },
+        {
+          "label": "C, align(64)",
+          "role": "64 B / 61.0 MiB",
+          "icon": "server",
+          "tone": "teal",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "tag..act 19B", "state": "committed"},
+            {"idx": 2, "term": 19, "cmd": "尾填充 45B", "state": "pending"},
+            {"idx": 3, "term": 64, "cmd": "独占 1 缓存行", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "packed 消除全部 12 B 填充，但 id@1 与 flags@9 不可取引用（Rust 1.69 E0793）；align(64) 填充 52 B（81.2%）换多核隔离"
+    }
+  ],
+  "note": "来源：calc/19.py 复算结果与 Rust Reference Type Layout（64 位目标，1,000,000 实例）。"
+}

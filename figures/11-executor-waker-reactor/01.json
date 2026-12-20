@@ -1,0 +1,53 @@
+{
+  "type": "evolution_chain",
+  "title": "Rust 异步运行时演进：从 TLS 到 Waker 与协作预算",
+  "subtitle": "标准库只锁住 16 B Waker 契约，调度、工作窃取与驱动交给用户态运行时演化",
+  "badge": "演进链",
+  "cols": 3,
+  "steps": [
+    {
+      "era": "2016 · futures 0.1",
+      "title": "TLS 隐式任务句柄",
+      "problem": "每个连接一线程难以扛住百万并发",
+      "breakthrough": "拉取式 poll 模型加线程局部 task::current() 唤醒",
+      "new_pain": "手工 Future 与子调度器跨线程借用困难，任务分配需 2 次",
+      "tone": "slate"
+    },
+    {
+      "era": "2019–2021 · Rust 1.36–1.51",
+      "title": "显式 Waker + 单次分配调度器",
+      "problem": "RFC 2592 要求去 TLS 并支持自定义无锁任务内存管理",
+      "breakthrough": "16 B Waker 传参、Tokio 单次 Cell 分配（提速 10×）与 128 协作预算（尾延迟降 3×）；1.51 稳定 Wake",
+      "new_pain": "LIFO 槽不可窃取且自唤醒易饿死驱动，需 defer 与调度微调",
+      "tone": "blue"
+    },
+    {
+      "era": "2024–2025 · Rust 1.82–1.91",
+      "title": "const Waker、noop 与单线程局部唤醒",
+      "problem": "单线程运行时仍为 Arc 原子计数付费，测试构造空 Waker 冗长",
+      "breakthrough": "1.82 const Waker、1.83 data/vtable、1.85 Waker::noop；1.91 Nightly #118959 推进 LocalWaker",
+      "new_pain": "async-std 于 2025 年停更（RUSTSEC-2025-0052），生态收敛至 Tokio 与 smol",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "多线程工作窃取（Tokio）",
+      "detail": "256 槽本地队列 + LIFO 槽 + 128 协作预算，支撑高并发共享连接池",
+      "tone": "teal"
+    },
+    {
+      "title": "可组合模块化（smol）",
+      "detail": "async-task + async-io + polling 拆分，按需拼装单/多线程执行器",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "标准库边界",
+      "text": "core::task 只定 Waker/Context 协议，不内置任何执行器或 epoll 循环。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：RFC 2592、Rust 1.36/1.51/1.82/1.83/1.85 发布说明、Tokio 博客（2019/2020）与 RUSTSEC-2025-0052。"
+}

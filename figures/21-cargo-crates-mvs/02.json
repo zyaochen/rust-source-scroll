@@ -1,0 +1,33 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "Package、Crate 与 Workspace 的编译单元边界",
+  "subtitle": "Workspace 共享唯一 Cargo.lock 与 target/，每个 Crate 才是 rustc 的独立编译单元",
+  "badge": "拓扑边界",
+  "body_height": 470,
+  "nodes": [
+    {"id": "ws", "label": "Workspace", "tag": "1 份 Cargo.lock", "angle": -90, "tone": "purple", "icon": "crown"},
+    {"id": "pkg_a", "label": "Package A", "tag": "1 lib + N bin", "angle": -18, "tone": "blue", "icon": "server"},
+    {"id": "crate_lib", "label": "lib.rs", "tag": "rustc 编译单元", "angle": 54, "tone": "green", "icon": "bolt"},
+    {"id": "crate_bin", "label": "main.rs", "tag": "链接 rlib/rmeta", "angle": 126, "tone": "teal", "icon": "bolt"},
+    {"id": "pkg_b", "label": "Package B", "tag": "共享 target/", "angle": 198, "tone": "blue", "icon": "server"}
+  ],
+  "groups": [
+    {"label": "Cargo 清单域（分发与版本解算）", "members": ["ws", "pkg_a", "pkg_b"], "tone": "blue"},
+    {"label": "rustc 编译域（Crate 边界与孤儿规则）", "members": ["crate_lib", "crate_bin", "pkg_a"], "tone": "green"}
+  ],
+  "edges": [
+    {"from": "ws", "to": "pkg_a", "label": "workspace.dependencies", "tone": "purple", "curve": 14},
+    {"from": "pkg_a", "to": "crate_lib", "label": "最多 1 个 [lib]", "tone": "blue", "curve": 12},
+    {"from": "crate_lib", "to": "crate_bin", "label": "--extern rlib", "tone": "green", "curve": 14},
+    {"from": "pkg_b", "to": "ws", "label": "共用 resolver", "tone": "teal", "dashed": true, "curve": -16}
+  ],
+  "side_notes": [
+    {
+      "title": "rust-1.91.1 实测",
+      "text": "根 Cargo.lock（version = 4）共 626 个包实例（500 crates.io + 126 本地 workspace 包），含 48 个多版本共存 crate。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：The Cargo Book Workspaces、rust-1.91.1 根目录 Cargo.toml 与 Cargo.lock、calc/21.py 输出。"
+}

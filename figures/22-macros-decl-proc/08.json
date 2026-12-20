@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "Rust 元编程选型三问：先泛型再声明宏最后过程宏",
+  "subtitle": "每次向上升一档都换来更强表达力，但同步放大编译关键路径、IDE 复杂度与安全审计面",
+  "badge": "选型决策",
+  "width": 1140,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "能否用 Trait、泛型或 const fn 解决重复逻辑？"},
+    {"id": "o_trait", "kind": "recommend", "label": "优先常规类型系统（Trait / 泛型 / const）", "detail": "完整类型检查、零展开膨胀与最佳 IDE 跳转", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "需要按结构体字段/变体名反射，或解析复杂外部 DSL 吗？"},
+    {"id": "o_mbe", "kind": "recommend", "label": "使用 macro_rules! 声明宏", "detail": "零 dylib 冷构建税、自带 SemiOpaque 卫生，配合 $(...)* 避免递归", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "输入来自外部 IDL（Proto/SQL Schema）还是 Rust 源码项？"},
+    {"id": "o_build", "kind": "recommend", "label": "使用 build.rs 或离线代码生成", "detail": "明确声明 cargo::rerun-if-changed，细节见 RS-21", "tone": "amber"},
+    {"id": "o_proc", "kind": "recommend", "label": "编写独立 proc-macro crate（proc-macro2/syn/quote）", "detail": "严控 syn feature 裁剪、用 quote_spanned! 保报错定位、绝对路径防遮蔽", "tone": "purple"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：用 500 行 TT Muncher 解析 Rust 结构体或滥用 #[derive]", "detail": "TT Muncher 触发 O(N^2) 与 128 递归上限；滥用重型 derive 使代码量翻 3 倍以上", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_trait", "label": "能（首选）", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "不能（需语法级生成）", "tone": "blue"},
+    {"from": "q2", "to": "o_mbe", "label": "否（固定语法模板）", "tone": "blue"},
+    {"from": "q2", "to": "q3", "label": "是（需读字段/DSL）", "tone": "purple"},
+    {"from": "q3", "to": "o_build", "label": "外部文件/IDL", "tone": "amber"},
+    {"from": "q3", "to": "o_proc", "label": "Rust 源码项", "tone": "purple"},
+    {"from": "o_mbe", "to": "warn", "label": "超边界误用", "tone": "red"}
+  ],
+  "note": "来源：matklad Fast Rust Builds (2021)、nnethercote -Zmacro-stats (2025)、calc/22.py。"
+}

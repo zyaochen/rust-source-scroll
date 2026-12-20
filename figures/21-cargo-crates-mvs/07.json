@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "Sparse HTTP 按需拉取替代全量 Git 克隆时序",
+  "subtitle": "无状态 CI 中 150 依赖项目从 450.0 MiB 全量 Git 索引降至 375.0 KiB 按需 JSON（下降 1,228.8 倍）",
+  "badge": "协议时序",
+  "width": 1120,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "ci", "label": "CI Runner", "role": "Cargo 1.70+ (Sparse)", "tone": "blue", "icon": "bolt"},
+    {"id": "idx", "label": "index.crates.io", "role": "HTTPS CDN 静态索引", "tone": "green", "icon": "server"},
+    {"id": "cdn", "label": "static.crates.io", "role": ".crate (tar.gz) 存储", "tone": "teal", "icon": "server"},
+    {"id": "git", "label": "Git Index (旧)", "role": "全量仓库 450.0 MiB", "tone": "slate", "icon": "zzz"}
+  ],
+  "events": [
+    {"node": "git", "t": 1.2, "t2": 6.4, "kind": "gc_pause", "label": "全量 git fetch 450.0 MiB", "pos": "above", "tone": "amber"},
+    {"node": "ci", "t": 3.4, "kind": "dot", "label": "解算 150 包 (375.0 KiB)", "tone": "blue"},
+    {"node": "ci", "t": 7.6, "kind": "dot", "label": "SHA-256 核对 + umask 解包", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "ci", "to": "idx", "t1": 0.8, "t2": 1.8, "label": "HTTP/2 GET /se/rd/serde", "mono": true, "tone": "blue"},
+    {"from": "idx", "to": "ci", "t1": 2.0, "t2": 3.0, "label": "200 NDJSON + ETag (2.5 KiB)", "mono": true, "tone": "green"},
+    {"from": "ci", "to": "cdn", "t1": 4.2, "t2": 5.4, "label": "GET serde-1.0.x.crate", "mono": true, "tone": "teal"},
+    {"from": "cdn", "to": "ci", "t1": 5.6, "t2": 6.8, "label": "tar.gz 流 (核对 cksum)", "mono": true, "tone": "green"},
+    {"from": "ci", "to": "git", "t1": 0.6, "t2": 1.2, "label": "旧默认: clone 全库", "tone": "slate", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "idx", "t": 6.2, "text": "3,000 次/月无状态 CI 流量：Git 1,318.4 GiB vs Sparse 1.07 GiB；二次命中可返 304 Not Modified。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "来源：RFC 2789、Rust 1.68/1.70 发布说明、The Cargo Book Registry Index、calc/21.py 输出。"
+}

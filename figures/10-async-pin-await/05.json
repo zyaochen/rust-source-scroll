@@ -1,0 +1,32 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "Pin 零成本契约：靠指针包装封死 &mut 移动，而非改值布局",
+  "subtitle": "Pin<Ptr> 是 #[repr(transparent)] 库契约；Unpin 豁免一切限制，!Unpin 仅经安全构造与受控投影暴露操作",
+  "badge": "契约边界",
+  "body_height": 470,
+  "nodes": [
+    {"id": "unpin", "label": "i32 / String", "tag": "自动 Unpin", "angle": -90, "tone": "green", "icon": "server"},
+    {"id": "pin_new", "label": "Pin::new", "tag": "安全自由拆装", "angle": -18, "tone": "blue", "icon": "crown"},
+    {"id": "box_pin", "label": "Box::pin / pin!", "tag": "安全固定入口", "angle": 54, "tone": "teal", "icon": "crown"},
+    {"id": "async_sm", "label": "async 状态机", "tag": "!Unpin 自引用", "angle": 126, "tone": "amber", "icon": "clock"},
+    {"id": "unsafe_api", "label": "get_unchecked_mut", "tag": "unsafe 逃生口", "angle": 198, "tone": "red", "icon": "crash"}
+  ],
+  "groups": [
+    {"label": "Unpin 通行域（可安全取 &mut T）", "members": ["unpin", "pin_new"], "tone": "green"},
+    {"label": "!Unpin 地址敏感域（禁直接暴露 &mut T）", "members": ["box_pin", "async_sm", "unsafe_api"], "tone": "amber"}
+  ],
+  "edges": [
+    {"from": "unpin", "to": "pin_new", "label": "T: Unpin 放行", "tone": "green", "curve": 14},
+    {"from": "box_pin", "to": "async_sm", "label": "锁死地址至 Drop", "tone": "teal", "curve": 16},
+    {"from": "async_sm", "to": "unsafe_api", "label": "mem::swap 即 UB", "tone": "red", "dashed": true, "curve": -16}
+  ],
+  "side_notes": [
+    {
+      "title": "Pin 三条核心不变量",
+      "text": "1) Pin 固定的是指针指向的目标值，而非指针本身；2) Drop 保证：!Unpin 值一旦固定，释放其内存前必先调用 Drop；3) PhantomPinned 否定 Unpin 与 UnsafeUnpin（core/src/marker.rs @1.91.1）。",
+      "tone": "blue"
+    }
+  ],
+  "note": "RS-10 第 3 章：Pin<Ptr> 与 Unpin auto trait 的安全边界与逃生通道。"
+}

@@ -1,0 +1,32 @@
+{
+  "type": "spacetime",
+  "title": "局部 pin! 与 Box::pin 守住 Drop 保证边界",
+  "subtitle": "固定契约要求值从构建 Pin 起至 Drop 完成地址不变；ManuallyDrop 跳过析构直接击穿契约",
+  "badge": "时序剖面",
+  "width": 1140,
+  "lane_height": 98,
+  "nodes": [
+    {"id": "stack", "label": "core::pin::pin!", "role": "super let 局部槽", "tone": "blue", "icon": "server"},
+    {"id": "heap", "label": "Box::pin(val)", "role": "堆固定 8 B 句柄", "tone": "green", "icon": "server"},
+    {"id": "md", "label": "ManuallyDrop<T>", "role": "反例：跳过 Drop", "tone": "red", "icon": "crash"},
+    {"id": "list", "label": "侵入式链表", "role": "持有节点裸指针", "tone": "purple", "icon": "clock"}
+  ],
+  "events": [
+    {"node": "stack", "t": 1.2, "kind": "dot", "label": "super let 匿名固定", "tone": "blue"},
+    {"node": "stack", "t": 7.4, "kind": "dot", "label": "作用域末 Drop", "tone": "blue"},
+    {"node": "heap", "t": 1.8, "kind": "dot", "label": "堆地址锁定", "tone": "green"},
+    {"node": "heap", "t": 8.6, "kind": "dot", "label": "Box Drop 摘链再释放", "tone": "green"},
+    {"node": "md", "t": 5.8, "kind": "crash", "label": "内存回收但未 Drop", "tone": "red"},
+    {"node": "list", "t": 9.3, "kind": "crash", "label": "解引用已释放节点 UAF", "tone": "red"}
+  ],
+  "messages": [
+    {"from": "stack", "to": "list", "t1": 2.0, "t2": 2.9, "label": "Pin<&mut T> 注册地址", "mono": true, "tone": "blue"},
+    {"from": "stack", "to": "list", "t1": 7.4, "t2": 8.2, "label": "drop() 通知摘链", "mono": true, "tone": "blue"},
+    {"from": "heap", "to": "list", "t1": 3.3, "t2": 4.3, "label": "Pin<Box<T>> 可跨栈返回", "mono": true, "tone": "green"},
+    {"from": "md", "to": "list", "t1": 4.7, "t2": 5.7, "label": "违规 map_unchecked_mut", "mono": true, "tone": "red", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "list", "t": 5.8, "text": "Drop 保证公理：若存储会被复写或回收，析构器须先执行；仅永久泄漏内存（如 mem::forget Box）才不违约。", "side": "bottom", "tone": "amber"}
+  ],
+  "note": "来源：library/core/src/pin.rs @1.91.1 Drop guarantee 与 pin! 宏实现。"
+}

@@ -1,0 +1,25 @@
+{
+  "type": "decision_tree",
+  "title": "底层布局重解释与未初始化缓冲选型三问",
+  "subtitle": "优先用编译器与安全抽象验证位模式，把裸指针、union 与 MaybeUninit 锁在极薄边界内",
+  "badge": "选型决策",
+  "width": 1160,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "目标是否是将字节流按类型零拷贝重解释（协议/磁盘/IPC）？"},
+    {"id": "o_pod", "kind": "recommend", "label": "bytemuck / zerocopy / rkyv + #[repr(C)]", "detail": "编译期校验无填充、全位合法与对齐，彻底淘汰裸 transmute", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "是否属于大数组/结构体延迟初始化或 C 出参（out-pointer）？"},
+    {"id": "o_mu", "kind": "recommend", "label": "MaybeUninit<T> + &raw mut + DropGuard", "detail": "跳过冗余清零（6.1 GiB/s 级），写毕验证后再 assume_init", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "是否面对硬件 MMIO 寄存器或跨语言 C 联合体 / 指针打标？"},
+    {"id": "o_mmio", "kind": "recommend", "label": "safe-mmio / read_volatile / Strict Provenance", "detail": "用 #[repr(C)] union 搭显式 tag，低位打标改走 addr/with_addr", "tone": "teal"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：裸 #[repr(packed)] + mem::transmute + ptr as usize", "detail": "字段可被 Rust 1.80 重排、填充字节触发 UB、整转丢失 Provenance", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_pod", "label": "是（字节重解释）", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "否", "tone": "blue"},
+    {"from": "q2", "to": "o_mu", "label": "是（未初始化缓冲）", "tone": "blue"},
+    {"from": "q2", "to": "q3", "label": "否", "tone": "teal"},
+    {"from": "q3", "to": "o_mmio", "label": "是（硬件/FFI/打标）", "tone": "teal"},
+    {"from": "q3", "to": "warn", "label": "手写裸强转", "tone": "red"}
+  ],
+  "note": "来源：RS-19 第 1–4 章机制边界与 calc/19.py 带宽算例。"
+}

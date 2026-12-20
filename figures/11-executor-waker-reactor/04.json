@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "最小 Executor 与 TimerFuture 一次完整唤醒时序",
+  "subtitle": "Future 需先登记或刷新 Waker 再返回 Pending，否则唤醒信号落空导致永久休眠",
+  "badge": "时序漫话",
+  "width": 1080,
+  "lane_height": 98,
+  "nodes": [
+    {"id": "exec", "label": "Executor", "role": "mpsc 任务队列", "tone": "blue", "icon": "server"},
+    {"id": "fut", "label": "TimerFuture", "role": "Pin<&mut Self>", "tone": "teal", "icon": "clock"},
+    {"id": "shared", "label": "SharedState", "role": "Mutex<completed,waker>", "tone": "amber", "icon": "server"},
+    {"id": "timer", "label": "Timer 线程", "role": "独立睡眠到期", "tone": "green", "icon": "clock"}
+  ],
+  "events": [
+    {"node": "exec", "t": 4.2, "t2": 6.4, "kind": "gc_pause", "label": "recv() 阻塞休眠", "pos": "above", "tone": "slate"},
+    {"node": "timer", "t": 5.8, "kind": "dot", "label": "定时器到期", "tone": "green"},
+    {"node": "exec", "t": 9.3, "kind": "dot", "label": "任务结束 drop", "tone": "blue"}
+  ],
+  "messages": [
+    {"from": "exec", "to": "fut", "t1": 0.8, "t2": 1.6, "label": "poll(Pin, &mut cx)", "mono": true, "tone": "blue"},
+    {"from": "fut", "to": "shared", "t1": 1.8, "t2": 2.7, "label": "waker.clone_from(cx)", "mono": true, "tone": "amber"},
+    {"from": "fut", "to": "exec", "t1": 2.9, "t2": 3.7, "label": "Poll::Pending", "mono": true, "tone": "amber"},
+    {"from": "timer", "to": "shared", "t1": 6.0, "t2": 6.7, "label": "completed=true; take()", "mono": true, "tone": "green"},
+    {"from": "shared", "to": "exec", "t1": 6.9, "t2": 7.6, "label": "waker.wake() -> send", "mono": true, "tone": "green"},
+    {"from": "exec", "to": "fut", "t1": 7.9, "t2": 8.6, "label": "re-poll -> Ready(())", "mono": true, "tone": "blue"}
+  ],
+  "callouts": [
+    {"node": "shared", "t": 4.6, "text": "每次 Pending 都须刷新 Waker：Future 可能跨任务或执行器迁移。", "side": "bottom", "tone": "amber"}
+  ],
+  "note": "来源：Rust Async Book 02_execution/03_wakeups 与 library/core/src/task/wake.rs::Waker::clone_from。"
+}

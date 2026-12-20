@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "过程宏 C-ABI 桥接与 syn/quote 展开时序",
+  "subtitle": "rustc 服务端借 40 B #[repr(C)] Buffer 与整型句柄跨 Rust ABI 调用过程宏动态库，再回解析为 AST",
+  "badge": "桥接时序",
+  "width": 1120,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "rustc", "label": "rustc_expand", "role": "Server 端", "tone": "blue", "icon": "server"},
+    {"id": "bridge", "label": "proc_macro::bridge", "role": "40 B C-ABI RPC", "tone": "purple", "icon": "clock"},
+    {"id": "dylib", "label": "proc-macro dylib", "role": "Client 端 (TLS)", "tone": "green", "icon": "crown"},
+    {"id": "synq", "label": "proc-macro2/syn/quote", "role": "解析与准引用", "tone": "teal", "icon": "server"}
+  ],
+  "events": [
+    {"node": "bridge", "t": 1.4, "kind": "dot", "label": "建 BridgeConfig + 句柄表", "tone": "purple"},
+    {"node": "synq", "t": 4.2, "t2": 6.4, "kind": "gc_pause", "label": "syn 解析 DeriveInput + quote! 拼装", "pos": "above", "tone": "teal"},
+    {"node": "rustc", "t": 9.4, "kind": "dot", "label": "Parser::parse_item 落回 AST", "tone": "blue"}
+  ],
+  "messages": [
+    {"from": "rustc", "to": "bridge", "t1": 0.6, "t2": 1.4, "label": "TokenStream -> Buffer(40 B)", "mono": true, "tone": "blue"},
+    {"from": "bridge", "to": "dylib", "t1": 1.7, "t2": 2.6, "label": "client.run(input, dispatch)", "mono": true, "tone": "purple"},
+    {"from": "dylib", "to": "synq", "t1": 2.9, "t2": 3.8, "label": "pm2::TokenStream::from(input)", "mono": true, "tone": "green"},
+    {"from": "synq", "to": "bridge", "t1": 4.6, "t2": 5.5, "label": "RPC: into_trees / Span 句柄", "mono": true, "tone": "amber", "dashed": true},
+    {"from": "synq", "to": "dylib", "t1": 6.7, "t2": 7.5, "label": "quote! -> TokenStream.into()", "mono": true, "tone": "teal"},
+    {"from": "dylib", "to": "rustc", "t1": 7.8, "t2": 9.0, "label": "Buffer 回传 / catch_unwind", "mono": true, "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "dylib", "t": 8.0, "text": "跨线程策略经双 sync_channel(1) 隔离；panic 被截获转为编译错误，死循环则会挂死 rustc。", "side": "bottom", "tone": "amber"}
+  ],
+  "note": "来源：library/proc_macro/src/bridge/{mod,buffer}.rs 与 compiler/rustc_expand/src/proc_macro.rs @1.91.1。"
+}

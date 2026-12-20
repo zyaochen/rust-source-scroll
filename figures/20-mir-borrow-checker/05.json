@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "get_default 在 NLL 与 Polonius 下的贷款传播时序对比",
+  "subtitle": "同样 8 个 CFG 点：NLL 因 '1:'r 污染全部 8 点致 E0499，Polonius 仅活 5 点并放行 None 分支",
+  "badge": "流敏感对比",
+  "width": 1120,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "cfg", "label": "CFG 路径", "role": "bb0 → Some / None", "tone": "blue", "icon": "server"},
+    {"id": "nll", "label": "NLL（流不敏感）", "role": "8/8 点活跃（100.0%）", "tone": "red", "icon": "crash"},
+    {"id": "pol", "label": "Polonius（流敏感）", "role": "5/8 点活跃（62.5%）", "tone": "green", "icon": "crown"}
+  ],
+  "events": [
+    {"node": "cfg", "t": 1.0, "kind": "dot", "label": "P0–P1: L0=&mut *map", "tone": "blue"},
+    {"node": "cfg", "t": 4.2, "kind": "dot", "label": "P2–P4: Some 返回 &'r", "tone": "teal"},
+    {"node": "cfg", "t": 7.4, "kind": "dot", "label": "P5–P7: None 调 insert", "tone": "amber"},
+    {"node": "nll", "t": 1.0, "t2": 9.2, "kind": "gc_pause", "label": "'1:'r 合并 SCC → L0 全函数存活", "pos": "above", "tone": "red"},
+    {"node": "nll", "t": 8.4, "kind": "crash", "label": "P6 报 E0499 冲突", "tone": "red"},
+    {"node": "pol", "t": 1.0, "t2": 5.4, "kind": "gc_pause", "label": "L0 仅沿 Some 到达 'r", "pos": "above", "tone": "green"},
+    {"node": "pol", "t": 7.6, "kind": "dot", "label": "P5 处 L0 出界 → P6 放行", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "cfg", "to": "nll", "t1": 4.4, "t2": 5.2, "label": "全局约束 '1: 'r", "mono": true, "tone": "red"},
+    {"from": "cfg", "to": "pol", "t1": 4.4, "t2": 5.2, "label": "局部边 '1@P3 → 'r@P3", "mono": true, "tone": "green"},
+    {"from": "cfg", "to": "pol", "t1": 7.4, "t2": 8.2, "label": "P5 无 live 起源含 L0", "mono": true, "tone": "green", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "pol", "t": 8.0, "text": "None 分支 3 点（P5–P7）中 0 点存活，减少 37.5% 无效活跃区间。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "来源：RFC 2094、Inside Rust Polonius update (2023-10)、calc/20.py 输出。"
+}

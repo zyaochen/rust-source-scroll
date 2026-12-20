@@ -1,0 +1,70 @@
+{
+  "type": "log_tape",
+  "title": "Span 四态 8 B 压缩编码：把 16 B 位置数据压半",
+  "subtitle": "99.9%+ 源码跨度内联进 8 B，仅超 32,766 B 长度或超 32,766 上下文时退化到全局驻留表",
+  "badge": "位段纸带",
+  "panels": [
+    {
+      "label": "(a) 未压缩 SpanData（16 B）与高频内联态 InlineCtxt（8 B，省 50.0%）",
+      "replicas": [
+        {
+          "label": "SpanData",
+          "role": "16 B 完整体",
+          "icon": "server",
+          "tone": "slate",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 0, "term": 4, "cmd": "lo: BytePos (32b)", "state": "committed"},
+            {"idx": 1, "term": 4, "cmd": "hi: BytePos (32b)", "state": "committed"},
+            {"idx": 2, "term": 4, "cmd": "ctxt: u32 (32b)", "state": "committed"},
+            {"idx": 3, "term": 4, "cmd": "parent: Opt<u32>", "state": "committed"}
+          ]
+        },
+        {
+          "label": "InlineCtxt",
+          "role": "8 B 内联态",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 0, "term": 4, "cmd": "lo: u32 (<=4 GiB)", "state": "committed"},
+            {"idx": 1, "term": 2, "cmd": "0|len (<=32,766)", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "ctxt (<=32,766)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "InlineParent 将 len 字段最高位（bit 15 = PARENT_TAG）置 1，末尾 16 bit 改存 LocalDefId"
+    },
+    {
+      "label": "(b) 超出 15 位上限时自动降级为半驻留或全驻留态（索引全局 SpanInterner）",
+      "replicas": [
+        {
+          "label": "PartIntern",
+          "role": "8 B 半驻留",
+          "icon": "clock",
+          "tone": "amber",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 0, "term": 4, "cmd": "index: u32 (查表)", "state": "committed"},
+            {"idx": 1, "term": 2, "cmd": "0xFFFF (MARKER)", "state": "conflict"},
+            {"idx": 2, "term": 2, "cmd": "ctxt 内联保留", "state": "committed"}
+          ]
+        },
+        {
+          "label": "FullIntern",
+          "role": "8 B 全驻留",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 0, "term": 4, "cmd": "index: u32 (查表)", "state": "committed"},
+            {"idx": 1, "term": 2, "cmd": "0xFFFF (MARKER)", "state": "conflict"},
+            {"idx": 2, "term": 2, "cmd": "0xFFFF (MARKER)", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "半驻留保留内联 ctxt，让高频卫生性查询无需解锁全局驻留表；SyntaxContext 显式 !Ord 保增量缓存"
+    }
+  ],
+  "note": "来源：compiler/rustc_span/src/span_encoding.rs @1.91.1 与 calc/22.py 输出。"
+}

@@ -1,0 +1,34 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "动态库卸载与 Windows Loader Lock 的两类致命环路",
+  "subtitle": "TLS 析构把进程级链接器/加载器状态与单个线程退出耦合在一起，形成跨层死锁与悬垂回调",
+  "badge": "依赖环拓扑",
+  "body_height": 470,
+  "nodes": [
+    {"id": "dso", "label": "Rust cdylib", "tag": "dlclose / 卸载", "angle": -90, "tone": "amber", "icon": "server"},
+    {"id": "tls_dtor", "label": "TLS 析构回调", "tag": "XLB / tsd_dtor", "angle": -18, "tone": "red", "icon": "crash"},
+    {"id": "ldr", "label": "Loader Lock", "tag": "Windows 全局锁", "angle": 54, "tone": "purple", "icon": "clock"},
+    {"id": "jvm_gc", "label": "JVM Safepoint", "tag": "等待新线程就绪", "angle": 126, "tone": "blue", "icon": "crown"},
+    {"id": "new_thr", "label": "新启动线程", "tag": "卡在 OS 初始化", "angle": 198, "tone": "teal", "icon": "server"}
+  ],
+  "groups": [
+    {"label": "Unix dlclose 悬垂域", "members": ["dso", "tls_dtor"], "tone": "amber"},
+    {"label": "Windows 死锁三方环", "members": ["tls_dtor", "ldr", "jvm_gc", "new_thr"], "tone": "red"}
+  ],
+  "edges": [
+    {"from": "dso", "to": "tls_dtor", "label": "先卸载代码页(#91979)", "tone": "amber", "dashed": true, "curve": 16},
+    {"from": "ldr", "to": "tls_dtor", "label": "持锁执行 .CRT$XLB", "tone": "purple", "curve": 14},
+    {"from": "tls_dtor", "to": "jvm_gc", "label": "DetachCurrentThread 阻塞", "tone": "red", "curve": 14},
+    {"from": "jvm_gc", "to": "new_thr", "label": "等 RUNNABLE 线程", "tone": "blue", "curve": 14},
+    {"from": "new_thr", "to": "ldr", "label": "等 Loader Lock 初始化", "tone": "red", "curve": 14}
+  ],
+  "side_notes": [
+    {
+      "title": "两类解法",
+      "text": "Windows 侧在线程正常退出前显式 detach 或改用 FlsAlloc（jni-rs 0.22）；Unix 侧禁止 dlclose 含 TLS 的 Rust cdylib，或改独立进程隔离插件。",
+      "tone": "green"
+    }
+  ],
+  "note": "来源：QuestDB 2026-02 复盘、jni-rs#701、rust#74875、rust#91979 与 rust#59629。"
+}

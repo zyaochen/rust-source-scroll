@@ -1,0 +1,68 @@
+{
+  "type": "log_tape",
+  "title": "迭代器适配器状态机剖面：Niche 优化与 16–48 B 布局",
+  "subtitle": "64 位 Rust 1.91.1 下无状态闭包不增体积，NonNull 空位让 Fuse/Chain 省去独立 Option 判别字",
+  "badge": "内存剖面",
+  "panels": [
+    {
+      "label": "(a) 含 NonNull 空位的切片管道：Map + Filter + Fuse 叠三层仍稳在 16 B",
+      "replicas": [
+        {
+          "label": "Filter<Map<Iter>>",
+          "role": "16 B（ZST 闭包）",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 8, "cmd": "ptr: NonNull (8B)", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "end: *const (8B)", "state": "committed"},
+            {"idx": 3, "term": 0, "cmd": "f + pred (0B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Fuse<slice::Iter>",
+          "role": "16 B（0 B tag）",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 8, "cmd": "NonNull==0表None", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "end: *const (8B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "一旦把 ZST 闭包换成 fn(u64)->u64 函数指针，Map 立刻多出 8 B 膨胀至 24 B"
+    },
+    {
+      "label": "(b) 无空位类型与组合子膨胀：Fuse<Range> 24 B、Chain 32 B、FlattenCompat 48 B",
+      "replicas": [
+        {
+          "label": "Fuse<Range>",
+          "role": "24 B（+8 B tag）",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 8, "cmd": "start: usize (8B)", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "end: usize (8B)", "state": "committed"},
+            {"idx": 3, "term": 8, "cmd": "tag+pad (8B)", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "FlattenCompat",
+          "role": "48 B（3 份 Iter）",
+          "icon": "server",
+          "tone": "purple",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 16, "cmd": "iter: Fuse (16B)", "state": "committed"},
+            {"idx": 2, "term": 16, "cmd": "frontiter (16B)", "state": "committed"},
+            {"idx": 3, "term": 16, "cmd": "backiter (16B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "vec::IntoIter<u64> 占 32 B（buf + cap + ptr + end），Chain<Iter, Iter> 占 32 B"
+    }
+  ],
+  "note": "来源：library/core/src/iter/adapters/{map,filter,fuse,chain,flatten}.rs @1.91.1 与 calc/09.py 输出。"
+}

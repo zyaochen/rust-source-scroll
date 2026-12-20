@@ -1,0 +1,71 @@
+{
+  "type": "log_tape",
+  "title": "Cargo.lock v4 与 .crate 归档的双层校验链",
+  "subtitle": "从索引 cksum、锁文件 checksum 核对到本地 .cargo-ok 标记的两段完整性防线",
+  "badge": "数据结构剖面",
+  "panels": [
+    {
+      "label": "(a) 远端索引与本地锁文件双侧比对 SHA-256（防中途篡改与源漂移）",
+      "replicas": [
+        {
+          "label": "Index NDJSON",
+          "role": "Sparse 索引条目",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "name+vers", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "deps[]", "state": "committed"},
+            {"idx": 3, "term": 1, "cmd": "cksum:SHA256", "state": "committed"},
+            {"idx": 4, "term": 1, "cmd": "yanked:false", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Cargo.lock v4",
+          "role": "6,740 行锁快照",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 4, "cmd": "version = 4", "state": "committed"},
+            {"idx": 2, "term": 4, "cmd": "source URL", "state": "committed"},
+            {"idx": 3, "term": 4, "cmd": "checksum核对", "state": "committed"},
+            {"idx": 4, "term": 4, "cmd": "deps 图边", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "rust-1.91.1/Cargo.lock 共 500 个 crates.io 包，100% 携带 SHA-256 checksum；若源站 .crate 哈希不匹配立即中止构建"
+    },
+    {
+      "label": "(b) .crate (tar.gz) 解包至 $CARGO_HOME/registry/src/ 时的安全防线演进",
+      "replicas": [
+        {
+          "label": "旧版 Cargo",
+          "role": "< Rust 1.64/1.71.1",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "无上限解压", "state": "conflict"},
+            {"idx": 2, "term": 1, "cmd": "忽略 umask", "state": "conflict"},
+            {"idx": 3, "term": 1, "cmd": ".cargo-ok 软链", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "Rust 1.91.1",
+          "role": "加固解包链路",
+          "icon": "server",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 4, "cmd": "体积上限防护", "state": "committed"},
+            {"idx": 2, "term": 4, "cmd": "遵循 umask", "state": "committed"},
+            {"idx": 3, "term": 4, "cmd": "禁软链 .cargo-ok", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "Rust 1.64 封堵 CVE-2022-36113/36114；Rust 1.71.1 修复 CVE-2023-38497 并自动清理旧版不安全缓存"
+    }
+  ],
+  "note": "来源：The Cargo Book Registry Index、Rust 1.64/1.71.1/1.78/1.83 安全与发布说明、rust-1.91.1/Cargo.lock。"
+}

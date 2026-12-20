@@ -1,0 +1,23 @@
+{
+  "type": "decision_tree",
+  "title": "SemVer 兼容决策：最左非零位划定主版本边界",
+  "subtitle": "Cargo 默认把裸版本 \"x.y.z\" 视作 Caret（^），按首个非零分段决定能否跨版本合并",
+  "badge": "兼容决策",
+  "width": 1140,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "主版本号 Major 是否 >= 1？（如 ^1.2.3）"},
+    {"id": "o_maj", "kind": "recommend", "label": "允许 >=1.2.3, <2.0.0 合并", "detail": "匹配 1.2.3 与 1.9.4，拒绝 2.0.0；同一主版本只编译 1 份", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "0.y.z 中次版本号 y 是否 >= 1？（如 ^0.2.3）"},
+    {"id": "o_min", "kind": "recommend", "label": "允许 >=0.2.3, <0.3.0 合并", "detail": "y 视作破坏性边界：0.8.5 与 0.9.2 共存于 Cargo.lock", "tone": "blue"},
+    {"id": "o_pat", "kind": "recommend", "label": "0.0.z 精确锁补丁（>=0.0.3, <0.0.4）", "detail": "每次 z 递增皆不兼容；0.0.3 与 0.0.4 作为两份独立 crate 编译", "tone": "amber"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：跨主版本公有类型穿透（semver hazard）", "detail": "A 暴露 rand 0.8 类型、B 期待 rand 0.9 类型时，rustc 报同名类型不匹配", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_maj", "label": "是（Major >= 1）", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "否（0.y.z）", "tone": "blue"},
+    {"from": "q2", "to": "o_min", "label": "是（y >= 1）", "tone": "blue"},
+    {"from": "q2", "to": "o_pat", "label": "否（0.0.z）", "tone": "amber"},
+    {"from": "o_min", "to": "warn", "label": "两份并存隐患", "tone": "red"}
+  ],
+  "note": "来源：The Cargo Book SemVer Compatibility / Specifying Dependencies、calc/21.py 输出。"
+}

@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "Rust 生产分配器选型决策树：先看目标库与足迹红线",
+  "subtitle": "按链接目标、并发模型与内存约束逐层收敛，避免凭直觉盲换分配器",
+  "badge": "选型决策",
+  "width": 1140,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "是否静态链接 musl 且多线程？"},
+    {"id": "o_musl_swap", "kind": "recommend", "label": "替换全局分配器（mimalloc / jemalloc）", "detail": "按 #[cfg(target_env = \"musl\")] 隔离替换，消除全局锁 futex 崩塌", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "是否要求极低内存上限（<= 5 MiB）？"},
+    {"id": "o_sys", "kind": "recommend", "label": "保留 std::alloc::System", "detail": "零外部依赖与最小产物，避免引入约 300 KB 代码与起步缓存", "tone": "teal"},
+    {"id": "q3", "kind": "question", "label": "是否长周期多核服务或需 jeprof？"},
+    {"id": "o_je", "kind": "recommend", "label": "tikv-jemallocator（配 background_thread）", "detail": "稳住碎片留存并启用 prof 线上采样，控紧 dirty_decay_ms", "tone": "blue"},
+    {"id": "o_mi", "kind": "recommend", "label": "mimalloc（>= 0.1.39）或容器级 Bump", "detail": "跨 Linux/Windows 构建轻快；请求内临时对象可叠加 Bump Arena", "tone": "purple"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：跨 FFI 边界混用不同分配器释放", "detail": "Rust Box 指针交 C free 或 C malloc 交 Box::from_raw 直接触发堆破坏", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_musl_swap", "label": "是", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "否", "tone": "blue"},
+    {"from": "q2", "to": "o_sys", "label": "是", "tone": "teal"},
+    {"from": "q2", "to": "q3", "label": "否", "tone": "blue"},
+    {"from": "q3", "to": "o_je", "label": "是", "tone": "blue"},
+    {"from": "q3", "to": "o_mi", "label": "否", "tone": "purple"},
+    {"from": "o_je", "to": "warn", "label": "FFI 红线", "tone": "red"}
+  ],
+  "note": "来源：Rust 1.32 release note、nickb.dev (2025)、Svix (2023)、Firecracker SPEC 与 RUSTSEC-2022-0094。"
+}

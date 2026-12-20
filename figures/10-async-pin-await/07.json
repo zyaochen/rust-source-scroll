@@ -1,0 +1,59 @@
+{
+  "type": "log_tape",
+  "title": "嵌套异步膨胀剖面：3076 B 链条与 8.01 MiB 指数放大",
+  "subtitle": "async fn 捕获参数跨层叠加且 #62958 下包装器同时保存入参副本与 __awaitee，导致栈帧越过 4 KiB 探测线乃至 2 MiB 线程栈",
+  "badge": "膨胀剖面",
+  "width": 1180,
+  "panels": [
+    {
+      "label": "(a) Swatinem (2023) 1,024 B 缓冲穿透 test -> a -> b -> c：内联 3,076 B（栈 4,128 B）vs Box::pin（栈 2,080 B）",
+      "replicas": [
+        {
+          "label": "内联 test()",
+          "role": "Future 3,076 B",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 1025, "cmd": "c(t) 1025B", "state": "pending"},
+            {"idx": 2, "term": 1025, "cmd": "b.t+tag 1025B", "state": "pending"},
+            {"idx": 3, "term": 1025, "cmd": "a.t+tag 1025B", "state": "conflict"},
+            {"idx": 4, "term": 1, "cmd": "test tag 1B", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "Box::pin(test())",
+          "role": "栈帧 2,080 B",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 8, "cmd": "8B 堆指针", "state": "committed"},
+            {"idx": 2, "term": 2072, "cmd": "无 probestack", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "poll_test 栈帧由 4,128 B（触发 __rust_probestack）降至 2,080 B（-49.6%）；来源：swatinem.de (2023) 与 calc/10.py"
+    },
+    {
+      "label": "(b) rust-lang/rust#62958 指数递推 S(k+1) = 2*S(k) + 4（单层基准 8,196 B，10 层预期 8,236 B）",
+      "replicas": [
+        {
+          "label": "use_future 链",
+          "role": "10 层达 8.01 MiB",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "k=0: 8.0 KiB", "state": "committed"},
+            {"idx": 2, "term": 3, "cmd": "k=3: 64.1 KiB", "state": "pending"},
+            {"idx": 3, "term": 8, "cmd": "k=8: 2.00 MiB", "state": "conflict"},
+            {"idx": 4, "term": 10, "cmd": "k=10: 8.01 MiB", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "第 8 层即达 2,099,196 B（击穿 Rust 默认 2 MiB 子线程栈），第 10 层达 8,396,796 B（预期 8,236 B 的 1,019.5 倍）；来源：rust#62958"
+    }
+  ],
+  "note": "RS-10 第 4 章：深层 async fn 参数复制与包装器指数放大字节剖面。"
+}

@@ -1,0 +1,78 @@
+{
+  "type": "matrix_diff",
+  "title": "声明宏、三类过程宏与 build.rs 六维横向对照",
+  "subtitle": "从卫生性、冷构建关键路径到 IDE 支持与供应链攻击面，五类编译期手段边界清晰",
+  "badge": "硬核对照",
+  "width": 1160,
+  "name_col_width": 182,
+  "name_col_title": "机制",
+  "columns": ["卫生性与作用域", "冷构建 dylib 税", "展开产物规模", "IDE (rust-analyzer)", "安全与沙箱"],
+  "rows": [
+    {
+      "name": "macro_rules!",
+      "subtitle": "声明宏 (MBE)",
+      "badge": "零 dylib",
+      "tone": "green",
+      "cells": [
+        "SemiOpaque；文本/路径双作用域",
+        "0 ms（无独立 crate 与代码生成）",
+        "依赖规则；TT Muncher 呈 O(N^2)",
+        "内置 crates/mbe 直接增量展开",
+        "纯语法替换，无宿主机任意 I/O"
+      ]
+    },
+    {
+      "name": "#[proc_macro_derive]",
+      "subtitle": "派生宏 (1.15)",
+      "badge": "追加项",
+      "tone": "blue",
+      "cells": [
+        "默认 call_site 无卫生；支持辅助属性",
+        "高（需全编译 syn/quote 动态库）",
+        "极易膨胀（Deserialize 159 行/类型）",
+        "经 proc-macro-srv 子进程展开",
+        "宿主机全权限，无编译期沙箱"
+      ]
+    },
+    {
+      "name": "#[proc_macro_attribute]",
+      "subtitle": "属性宏 (1.30)",
+      "badge": "替换项",
+      "tone": "purple",
+      "cells": [
+        "默认 call_site；可彻底重写目标项",
+        "高（同需编译宿主机 dylib）",
+        "易串联宏（tracing::instrument 232 行）",
+        "子进程展开，改写签名影响补全",
+        "宿主机全权限，可读写网络/磁盘"
+      ]
+    },
+    {
+      "name": "#[proc_macro]",
+      "subtitle": "函数过程宏 (1.30/1.45)",
+      "badge": "自由 DSL",
+      "tone": "teal",
+      "cells": [
+        "默认 call_site；1.45 起全位置可用",
+        "高（若避开 syn 手写解析可显著降税）",
+        "按 DSL 定制（如 SQL 编译期校验）",
+        "子进程展开，需保留 Span 才能跳转",
+        "宿主机全权限（如 sqlx 读 DB/缓存）"
+      ]
+    },
+    {
+      "name": "build.rs",
+      "subtitle": "构建脚本 (RS-21)",
+      "badge": "外部生成",
+      "tone": "amber",
+      "cells": [
+        "输出 .rs 经 include! 融入，无卫生",
+        "编译并执行独立构建二进制",
+        "适合 Protobuf/OpenAPI 等外部 IDL",
+        "需跑 cargo check 后才见生成文件",
+        "宿主机全权限；重度依赖 rerun-if"
+      ]
+    }
+  ],
+  "note": "来源：Rust Reference、nnethercote -Zmacro-stats (2025-06)、rust-analyzer architecture.md。"
+}

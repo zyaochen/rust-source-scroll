@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "异步 Future 与 Pin 工程选型：何时内联、何时 Box::pin",
+  "subtitle": "兼顾零开销状态机、2 KiB / 16 KiB 栈安全阈值与跨模块动态分派成本",
+  "badge": "选型决策",
+  "width": 1160,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "Future 仅在当前词法作用域内就地轮询（如 select!/block_on）？"},
+    {"id": "o_pin", "kind": "recommend", "label": "std::pin::pin!(fut)（Rust 1.68+）", "detail": "零堆分配、零 unsafe、no_std 兼容，8 B 栈句柄锚定局部槽", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "体积超 2 KiB / 16 KiB，或存在递归与大冷分支？"},
+    {"id": "o_boxpin", "kind": "recommend", "label": "先拆块作用域释放大缓冲；仍超限则在边界处 Box::pin", "detail": "将 Future 切至堆上仅留 8 B 指针，阻断栈溢出与 Tokio Release 暗箱拷贝", "tone": "teal"},
+    {"id": "q3", "kind": "question", "label": "是否需要存入异构集合、实现 dyn Trait 或压平跨 Crate 泛型膨胀？"},
+    {"id": "o_dyn", "kind": "recommend", "label": "Pin<Box<dyn Future<Output = T> + Send>>", "detail": "16 B 胖指针擦除类型名至 40 字符，换取动态分派与编译提速", "tone": "purple"},
+    {"id": "o_inline", "kind": "recommend", "label": "保持 impl Future 零分配内联状态机", "detail": "编译期变体重用 + 静态单态化，热路径无堆分配与 vtable 开销", "tone": "blue"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：在 select! 中借 &mut 挂起未析构 Future 并在分支内 await 公平锁", "detail": "触发 Oxide Futurelock 级联死锁；且勿对大 Future 无脑多层包装触发 #62958", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_pin", "label": "是", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "否（需跨帧返回/传递）", "tone": "blue"},
+    {"from": "q2", "to": "o_boxpin", "label": "是（超阈值/递归）", "tone": "teal"},
+    {"from": "q2", "to": "q3", "label": "否（体积可控）", "tone": "blue"},
+    {"from": "q3", "to": "o_dyn", "label": "是（需擦除类型）", "tone": "purple"},
+    {"from": "q3", "to": "o_inline", "label": "否（同构热路径）", "tone": "blue"},
+    {"from": "o_pin", "to": "warn", "label": "select! 警戒", "tone": "red"}
+  ],
+  "note": "RS-10 第 5 章：来源 Tokio 1.41 (#6826)、Clippy large_futures 与 Oxide RFD 609。"
+}

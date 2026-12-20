@@ -1,0 +1,53 @@
+{
+  "type": "evolution_chain",
+  "title": "Cargo 解算四代演进：从 Git 索引到 MSRV 与 PubGrub",
+  "subtitle": "每轮扩展都在解决上一代的隐蔽痛点：特性污染、CI 流量爆炸与 MSRV 断层",
+  "badge": "演进链",
+  "cols": 3,
+  "steps": [
+    {
+      "era": "1.0–1.50（v1）",
+      "title": "Git 全量索引 + 全局特征并集",
+      "problem": "无原生包管理器难以复用开源生态与锁定可复现构建",
+      "breakthrough": "Cargo.toml + Cargo.lock + 最高 SemVer 兼容自动解算",
+      "new_pain": "host/target 特性互相污染；无状态 CI 反复克隆数百 MiB 索引",
+      "tone": "slate"
+    },
+    {
+      "era": "1.51–1.70（v2 + Sparse）",
+      "title": "Feature v2 隔离 + Sparse HTTP",
+      "problem": "过程宏带入 std 击穿 no_std；Git 索引拖垮无状态构建",
+      "breakthrough": "Rust 1.51 拆分 host/dev/target 特征；Rust 1.70 默认 Sparse HTTP",
+      "new_pain": "新版本依赖拉高 MSRV，旧工具链在无锁构建时直接报错",
+      "tone": "blue"
+    },
+    {
+      "era": "1.84–1.91（v3 + v4 锁）",
+      "title": "MSRV 感知解算 + Lockfile v4",
+      "problem": "上游升级 Edition 2024 或新特性导致老版本编译器大面积失败",
+      "breakthrough": "RFC 3537 优先选兼容 rust-version 的版本；Rust 1.83 默认 v4 锁",
+      "new_pain": "手写回溯求解器错误归因弱、难承载 CVE 感知等高级策略",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "PubGrub CDCL 求解器路线",
+      "detail": "Rust 2025H1 目标推进独立 pubgrub-rs 引擎，提供可读冲突因果链并复用于 Astral uv",
+      "tone": "teal"
+    },
+    {
+      "title": "公私依赖契约路线（RFC 3516）",
+      "detail": "经 --extern priv: 与 exported_private_dependencies 拦截公有 API 泄露私有依赖类型",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "口径速记",
+      "text": "Cargo 默认选最高 SemVer 兼容版本，而非 Go MVS 的最低版本；锁定可复现构建必须提交应用层 Cargo.lock。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：Rust 1.51/1.68/1.70/1.83/1.84/1.85 发布说明、RFC 2789/3516/3537、Rust Project Goals 2025H1。"
+}

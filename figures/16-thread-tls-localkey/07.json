@@ -1,0 +1,68 @@
+{
+  "type": "log_tape",
+  "title": "thread_local::ThreadLocal 指数桶剖面：按对象隔离与 ID 最小堆复用",
+  "subtitle": "64 位下固定 63 桶（512 B 栈头），第 b 桶容量 2^b 永不搬迁，兼顾无锁读与跨线程聚合",
+  "badge": "桶阵列剖面",
+  "panels": [
+    {
+      "label": "(a) ThreadLocal<T> 桶数组（BUCKETS=63）：按活跃线程峰值惰性分配 2^b 连续块",
+      "replicas": [
+        {
+          "label": "Bucket 0..2",
+          "role": "ID 0..6 (7 槽)",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 0, "term": 0, "cmd": "b0: 1 槽 (ID 0)", "state": "committed"},
+            {"idx": 1, "term": 1, "cmd": "b1: 2 槽 (1..2)", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "b2: 4 槽 (3..6)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Bucket 3..6",
+          "role": "ID 7..126 (120 槽)",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 3, "term": 3, "cmd": "b3: 8 槽 (N=8)", "state": "committed"},
+            {"idx": 4, "term": 4, "cmd": "b4: 16 槽", "state": "committed"},
+            {"idx": 5, "term": 5, "cmd": "b5: 32 槽 (N=32)", "state": "committed"},
+            {"idx": 6, "term": 6, "cmd": "b6: 64 槽 (N=64)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "64 线程共占 127 槽（1.98×），256 线程占 511 槽（2.00×）；单 Entry<64B> = 72 B（64 线程 8.93 KiB）"
+    },
+    {
+      "label": "(b) ThreadIdManager ID 回收与 RUSTSEC-2022-0006 修复对比",
+      "replicas": [
+        {
+          "label": "ThreadIdManager",
+          "role": "BinaryHeap<Reverse>",
+          "icon": "crown",
+          "tone": "teal",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "退出还最小 ID", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "新线程复用旧槽", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Entry<T> 读取序",
+          "role": "<1.1.4 vs ≥1.1.4",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "旧: Relaxed 竞态", "state": "conflict"},
+            {"idx": 2, "term": 2, "cmd": "新: Acquire 同步", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "对象随 ThreadLocal Drop 释放而非线程退出；Iter/IterMut 自 1.1.4 起改为 Ordering::Acquire 读 present"
+    }
+  ],
+  "note": "来源：Amanieu/thread_local-rs src/{lib,thread_id}.rs、RUSTSEC-2022-0006 与 calc/16.py。"
+}

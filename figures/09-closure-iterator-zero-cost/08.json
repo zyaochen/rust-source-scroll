@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "Peekable 克隆越界与 Fuse 协变强转双健全性事故时序",
+  "subtitle": "纯安全 Rust 无需 unsafe 即可击穿两处迭代器特化不变量（rust#85322 与 rust#85863）",
+  "badge": "事故时序",
+  "width": 1140,
+  "lane_height": 98,
+  "nodes": [
+    {"id": "user", "label": "安全调用方", "role": "零 unsafe Rust", "tone": "blue", "icon": "crown"},
+    {"id": "peek", "label": "Peekable<IntoIter>", "role": "rust#85322 (2021-05)", "tone": "red", "icon": "server"},
+    {"id": "fuse", "label": "Fuse<T> -> Fuse<U>", "role": "rust#85863 (2021-05)", "tone": "amber", "icon": "server"},
+    {"id": "ub", "label": "底层内存 / LLVM", "role": "不变量击穿点", "tone": "purple", "icon": "crash"}
+  ],
+  "events": [
+    {"node": "peek", "t": 3.4, "kind": "crash", "label": "len > cap 堆越界写", "tone": "red"},
+    {"node": "fuse", "t": 8.2, "kind": "dot", "label": "HRTB 子类型协变强转", "tone": "amber"},
+    {"node": "ub", "t": 9.4, "kind": "crash", "label": "命中 intrinsics::unreachable UB", "tone": "red"}
+  ],
+  "messages": [
+    {"from": "user", "to": "peek", "t1": 0.6, "t2": 1.6, "label": "1. i.peek() 缓存首项", "mono": true, "tone": "blue"},
+    {"from": "user", "to": "peek", "t1": 1.8, "t2": 2.7, "label": "2. i.clone() 截短底层 Vec 分配", "mono": true, "tone": "amber"},
+    {"from": "peek", "to": "ub", "t1": 2.9, "t2": 3.6, "label": "3. InPlaceCollect 多写 1 项越界", "mono": true, "tone": "red"},
+    {"from": "user", "to": "fuse", "t1": 5.4, "t2": 6.4, "label": "4. 非 Fused next() 写 iter=None", "mono": true, "tone": "blue"},
+    {"from": "user", "to": "fuse", "t1": 6.8, "t2": 7.9, "label": "5. 强转为 U: FusedIterator", "mono": true, "tone": "amber"},
+    {"from": "fuse", "to": "ub", "t1": 8.4, "t2": 9.3, "label": "6. 特化 next() 假定非 None -> UB", "mono": true, "tone": "red", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "ub", "t": 5.0, "text": "修复：PR #85340 移除 Peekable 的 InPlaceIterable（Rust 1.54）；PR #86765 让 Fuse 特化仍检查 None。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "来源：rust-lang/rust#85322、PR #85340、rust-lang/rust#85863 与 PR #86765。"
+}
