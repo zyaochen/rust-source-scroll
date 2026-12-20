@@ -1,0 +1,28 @@
+{
+  "type": "state_machine",
+  "title": "overlapping_impls 四阶段判定：快筛、统一、负向与泄漏",
+  "subtitle": "Rust 1.91.1 compiler/rustc_trait_selection/src/traits/coherence.rs 两两实现重叠核验状态机",
+  "badge": "重叠判定",
+  "row_height": 168,
+  "states": [
+    {"id": "fast", "label": "DeepRejectCtxt", "sub": "结构化快筛 impl 头部参数", "row": 0, "col": 0, "tone": "teal", "icon": "server"},
+    {"id": "unify", "label": "Header Unify", "sub": "推断变量统一求类型交集", "row": 0, "col": 1, "tone": "blue", "icon": "clock"},
+    {"id": "neg", "label": "Negative Check", "sub": "隐式不可满足 / 显式 !Trait", "row": 1, "col": 1, "tone": "purple", "icon": "crown"},
+    {"id": "disjoint", "label": "Disjoint (OK)", "sub": "证明无交集，允许共存", "row": 1, "col": 0, "tone": "green", "icon": "server"},
+    {"id": "conflict", "label": "Overlap (E0119)", "sub": "通过 leak_check 报冲突或入特化图", "row": 1, "col": 2, "tone": "red", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "fast", "to": "disjoint", "label": "类型构造器必不同", "tone": "green", "curve": -16},
+    {"from": "fast", "to": "unify", "label": "可能统一", "tone": "blue", "curve": -18},
+    {"from": "unify", "to": "disjoint", "label": "equate 失败", "tone": "green", "curve": -18},
+    {"from": "unify", "to": "neg", "label": "交集非空 + 汇总 where 约束", "tone": "purple", "curve": 20},
+    {"from": "neg", "to": "disjoint", "label": "必不成立 / leak_check 失败", "tone": "green", "curve": 18},
+    {"from": "neg", "to": "conflict", "label": "约束可满足或远端未知", "tone": "red", "curve": -16}
+  ],
+  "guards_title": "Coherence 求解不变量（Rust 1.91.1）",
+  "guards": [
+    "TypingMode::Coherence 下未知跨 Crate 实现按 Ambiguity 处理，绝不草率判 Disjoint",
+    "NextSolverConfig.coherence 默认 true（自 Rust 1.84 起）：先跑深度 8 快速剪枝，再全量求解"
+  ],
+  "note": "RS-07 第 2 章：overlapping_impls 内部四阶段判定与两类负向推理出口。"
+}

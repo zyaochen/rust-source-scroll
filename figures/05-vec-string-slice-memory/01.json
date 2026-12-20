@@ -1,0 +1,53 @@
+{
+  "type": "evolution_chain",
+  "title": "Rust 连续容器演进：守住 2× 补齐安全边界",
+  "subtitle": "从 Rust 1.0 到 1.91.1，Vec/String 未换倍增公式，持续补齐 const、可失败分配与安全契约",
+  "badge": "十年演进",
+  "cols": 3,
+  "steps": [
+    {
+      "era": "Rust 1.0～1.39",
+      "title": "RawVec 2× 倍增与 const new",
+      "problem": "C++ std::vector 迭代器失效与裸 malloc 易越界泄漏",
+      "breakthrough": "RawVec 隔离悬垂空指针与 ZST，1.39 稳定 const Vec/String::new",
+      "new_pain": "OOM 默认直接中止进程，收缩只能 shrink_to_fit 无下界",
+      "tone": "slate"
+    },
+    {
+      "era": "Rust 1.49～1.57",
+      "title": "UTF-8 展开修复与可失败预留",
+      "problem": "String::retain 触发 CVE-2020-36317，服务端与内核无法捕获 OOM",
+      "breakthrough": "1.49 加 SetLenOnDrop 守卫；1.56 稳定 shrink_to；1.57 落地 try_reserve",
+      "new_pain": "泛型 RawVec<T> 按每个 T 单态化，放大二进制体积",
+      "tone": "blue"
+    },
+    {
+      "era": "Rust 1.87～1.91",
+      "title": "RawVecInner 去单态化与边界工具",
+      "problem": "按字节切分多字节 UTF-8 易 panic，set_len 误用无调试拦截",
+      "breakthrough": "RawVecInner 按 Layout 拆泛型；UsizeNoHighBit 扩生态位；1.91 稳定 floor/ceil_char_boundary",
+      "new_pain": "SSO 仍留在外部 crate，allocator_api 与 into_raw_parts 尚未稳定",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "std 零成本互转路线",
+      "detail": "维持 24 B 三字结构与 String ↔ Vec<u8> 零拷贝互转，用 Box<str> 省掉 cap",
+      "tone": "teal"
+    },
+    {
+      "title": "生态 SSO 短串路线",
+      "detail": "compact_str (24 B)、smol_str (23 B)、ecow (15 B) 以内联消灭短串堆分配",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心取舍",
+      "text": "Rust 十年守住 2× 倍增与 24 B 堆容器，把 1.25× 软倍增和内联短串留给专用库。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：Rust 1.39/1.56/1.57/1.87/1.91 发布说明、RFC 2116、library/alloc/src/raw_vec/mod.rs @1.91.1"
+}

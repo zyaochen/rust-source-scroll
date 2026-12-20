@@ -1,0 +1,27 @@
+{
+  "type": "decision_tree",
+  "title": "Rust 连续容器与字符串选型三问决策树",
+  "subtitle": "按读写边界、生命周期长度与峰值容量三层决策，避开高频搬迁、短串堆碎片与水位膨胀",
+  "badge": "选型决策",
+  "width": 1140,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "数据创建后是否只读（不再 push / 扩容）？"},
+    {"id": "q2", "kind": "question", "label": "是否为百万级短串（<= 24 B）或需 O(1) 克隆？"},
+    {"id": "o_box", "kind": "recommend", "label": "Box<[T]> / Box<str>（传参统一 &[T] / &str）", "detail": "砍掉 8 B cap 字段，单句柄压至 16 B，无多余空闲槽", "tone": "teal"},
+    {"id": "o_sso", "kind": "recommend", "label": "CompactString (24 B) / SmolStr / EcoString", "detail": "消灭逐项堆分配，100 万条 12 B 短串内存降 40.0%～60.0%", "tone": "green"},
+    {"id": "q3", "kind": "question", "label": "输入长度是否来自不可信外部数据或反复复用？"},
+    {"id": "o_vec", "kind": "recommend", "label": "Vec::with_capacity(N) + clone_from 复用", "detail": "1 次分配零搬迁；热循环内复用已有堆块跳过 malloc", "tone": "blue"},
+    {"id": "o_try", "kind": "recommend", "label": "try_reserve 上限防护 + clear() 后按阈值 shrink_to", "detail": "拒绝不可信长度引发 OOM 中止；高水位连接缓冲压回 64 KiB", "tone": "amber"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：set_len 暴露未初始化槽 / 盲调 from_utf8_unchecked", "detail": "违反初始化与 UTF-8 安全契约即刻触发 UB，参考第 5 章 CVE", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "q2", "label": "是（只读为主）", "tone": "green"},
+    {"from": "q1", "to": "q3", "label": "否（需动态增删）", "tone": "blue"},
+    {"from": "q2", "to": "o_sso", "label": "是（短串/高频 Clone）", "tone": "green"},
+    {"from": "q2", "to": "o_box", "label": "否（中长定长缓冲）", "tone": "teal"},
+    {"from": "q3", "to": "o_try", "label": "是（不可信/连接池复用）", "tone": "amber"},
+    {"from": "q3", "to": "o_vec", "label": "否（内部可控批量构建）", "tone": "blue"},
+    {"from": "o_try", "to": "warn", "label": "unsafe 红线", "tone": "red"}
+  ],
+  "note": "来源：RS-05 第 1～5 章机制分析与 calc/05.py 复算"
+}

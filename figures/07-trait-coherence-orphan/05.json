@@ -1,0 +1,32 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "跨 Crate 孤儿规则边界：堂兄弟隔离与 fundamental 穿透",
+  "subtitle": "互不知晓的堂兄弟 Crate 不得共写外部 Trait+外部类型，#[fundamental] 显式打开穿透例外",
+  "badge": "孤儿边界",
+  "body_height": 470,
+  "nodes": [
+    {"id": "up", "label": "Upstream Crate", "tag": "定义 Trait / Type", "angle": -90, "tone": "blue", "icon": "crown"},
+    {"id": "c1", "label": "Cousin Crate A", "tag": "本地类型 LocalA", "angle": -18, "tone": "green", "icon": "server"},
+    {"id": "down", "label": "Downstream App", "tag": "同时链接 A 与 B", "angle": 54, "tone": "purple", "icon": "server"},
+    {"id": "c2", "label": "Cousin Crate B", "tag": "本地类型 LocalB", "angle": 126, "tone": "teal", "icon": "server"},
+    {"id": "fund", "label": "#[fundamental]", "tag": "&T / &mut / Box / Pin", "angle": 198, "tone": "amber", "icon": "clock"}
+  ],
+  "groups": [
+    {"label": "可自由为本地类型实现上游 Trait", "members": ["up", "c1"], "tone": "green"},
+    {"label": "链接期共享全局唯一 impl 表", "members": ["c1", "c2", "down"], "tone": "purple"}
+  ],
+  "edges": [
+    {"from": "c1", "to": "up", "label": "impl Trait for LocalA (OK)", "tone": "green", "curve": -16},
+    {"from": "c2", "to": "up", "label": "impl Trait for Vec<i32> (E0117)", "tone": "red", "dashed": true, "curve": 18},
+    {"from": "fund", "to": "c1", "label": "穿透 Box<LocalA> / &LocalA", "tone": "amber", "curve": -14}
+  ],
+  "side_notes": [
+    {
+      "title": "堂兄弟隔离定理",
+      "text": "若 A 与 B 互不依赖却都能为上游 Trait+上游类型写 impl，Downstream 同时依赖二者即在链接期爆冲突。#[fundamental] 允许穿透，但上游从此丧失为其补 blanket impl 的 SemVer 自由。来源：RFC 1023 / RFC 2451。",
+      "tone": "blue"
+    }
+  ],
+  "note": "RS-07 第 3 章：Upstream / Cousin A / Cousin B / Downstream 孤儿规则拓扑与 fundamental 豁免。"
+}

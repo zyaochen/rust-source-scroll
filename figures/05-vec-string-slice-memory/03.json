@@ -1,0 +1,25 @@
+{
+  "type": "state_machine",
+  "title": "RawVec 四态流转：悬垂空态、ZST 与扩容收缩",
+  "subtitle": "把空容器、零大小类型、已分配堆块与溢出报错隔离在 RawVecInner 统一状态机内",
+  "badge": "RawVec 状态机",
+  "row_height": 172,
+  "states": [
+    {"id": "empty", "label": "零分配悬垂态", "sub": "ptr=align 悬垂指针, cap=0, 0 次 malloc", "row": 0, "col": 0, "tone": "slate", "icon": "server"},
+    {"id": "zst", "label": "ZST 虚拟无限态", "sub": "size_of::<T>()==0, cap() 恒返 usize::MAX", "row": 1, "col": 0, "tone": "purple", "icon": "crown"},
+    {"id": "heap", "label": "堆已分配态", "sub": "0 < cap <= isize::MAX/size, 持有堆块", "row": 0, "col": 1, "tone": "blue", "icon": "server"},
+    {"id": "err", "label": "溢出 / OOM 终止态", "sub": "CapacityOverflow 或 AllocError", "row": 1, "col": 1, "tone": "red", "icon": "crash"}
+  ],
+  "transitions": [
+    {"from": "empty", "to": "heap", "label": "首次 push/with_capacity (起步 8/4/1)", "tone": "blue", "curve": -22},
+    {"from": "heap", "to": "empty", "label": "shrink_to(0) 释放并复位悬垂指针", "tone": "green", "curve": 28},
+    {"from": "heap", "to": "err", "label": "字节数 > isize::MAX 或分配器拒绝", "tone": "red", "curve": 36},
+    {"from": "zst", "to": "err", "label": "len + additional 溢出 usize::MAX", "tone": "red", "style": "dashed", "curve": -16}
+  ],
+  "guards_title": "RawVecInner 安全护栏（Rust 1.91.1）",
+  "guards": [
+    "Drop 检查 current_memory()：elem_size == 0 或 cap == 0 直接跳过 deallocate，绝不释放悬垂指针",
+    "try_reserve / try_reserve_exact 拦截失败返回 Result<(), TryReserveError>，其余入口走 handle_error"
+  ],
+  "note": "来源：library/alloc/src/raw_vec/mod.rs @1.91.1"
+}

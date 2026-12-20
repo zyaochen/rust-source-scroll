@@ -1,0 +1,38 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "Span 卫生隔离四代前端，汇入同一 MIR 与 LLVM 后端",
+  "subtitle": "Rust 1.91.1 全部 172 处 Edition 判定集中在前端/HIR（41.9%+41.3%+16.9%），后端与借用检查为 0",
+  "badge": "编译边界",
+  "width": 1160,
+  "body_height": 480,
+  "nodes": [
+    {"id": "e15", "label": "Crate A (2015)", "tag": "47 关键词", "angle": -135, "tone": "slate", "icon": "server"},
+    {"id": "e18", "label": "Crate B (2018)", "tag": "51 关键词", "angle": -45, "tone": "amber", "icon": "server"},
+    {"id": "e21", "label": "Crate C (2021)", "tag": "字段拆分", "angle": 45, "tone": "teal", "icon": "server"},
+    {"id": "e24", "label": "Crate D (2024)", "tag": "52 关键词", "angle": 135, "tone": "blue", "icon": "crown"},
+    {"id": "mir", "label": "统一 MIR / LLVM", "tag": "0 处 Edition 分叉", "angle": 0, "tone": "green", "icon": "crown"}
+  ],
+  "groups": [
+    {"label": "前端与 HIR（172 处按 Span::edition 判定）", "members": ["e15", "e18", "e21", "e24"], "tone": "blue"},
+    {"label": "共享单态化、Borrowck 与 ABI（0 分叉）", "members": ["e21", "e24", "mir"], "tone": "green"}
+  ],
+  "edges": [
+    {"from": "e15", "to": "e24", "label": "宏展开带 2015 ExpnData", "tone": "purple", "curve": -22},
+    {"from": "e18", "to": "mir", "label": "降级为统一 HIR/MIR", "tone": "amber", "curve": 14},
+    {"from": "e24", "to": "mir", "label": "同 ABI 链接单二进制", "tone": "green", "curve": 18}
+  ],
+  "side_notes": [
+    {
+      "title": "宏卫生关键机制",
+      "text": "hygiene.rs 中 SyntaxContext::edition() 读取 outer_expn(self).edition：2015 宏在 2024 crate 展开仍按 2015 解析，不因关键字或捕获规则爆破下游。",
+      "tone": "purple"
+    },
+    {
+      "title": "零后端分叉",
+      "text": "172 处判定分布在 20 个前端/HIR crate；rustc_borrowck、rustc_monomorphize 与 rustc_codegen_llvm 合计 0 处。",
+      "tone": "green"
+    }
+  ],
+  "note": "来源：compiler/rustc_span/src/hygiene.rs @1.91.1 与 calc/04.py 编译器分支统计。"
+}

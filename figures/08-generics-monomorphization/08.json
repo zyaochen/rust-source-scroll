@@ -1,0 +1,25 @@
+{
+  "type": "state_machine",
+  "title": "AFIT 降糖与 Trait 上转的编译期路径分叉",
+  "subtitle": "Rust 1.75 的原生异步特征走静态不透明关联类型，Rust 1.86 的上转按超类顺位走零跳或单跳",
+  "badge": "降糖流转",
+  "row_height": 170,
+  "states": [
+    {"id": "afit", "label": "trait async fn", "sub": "RFC 3185 / Rust 1.75 源语法", "row": 0, "col": 0, "tone": "blue", "icon": "server"},
+    {"id": "rpitit", "label": "RPITIT 匿名 GAT", "sub": "-> impl Future（零堆分配）", "row": 0, "col": 1, "tone": "green", "icon": "crown"},
+    {"id": "boxfut", "label": "#[async_trait]", "sub": "Pin<Box<dyn Future>>（每次堆分配）", "row": 1, "col": 0, "tone": "amber", "icon": "clock"},
+    {"id": "dyn_ok", "label": "dyn Trait 虚表", "sub": "1.86 支持首超类 0 跳 / 次超类 1 跳上转", "row": 1, "col": 1, "tone": "teal", "icon": "server"}
+  ],
+  "transitions": [
+    {"from": "afit", "to": "rpitit", "label": "静态降糖（零堆）", "tone": "green", "curve": -16},
+    {"from": "rpitit", "to": "dyn_ok", "label": "E0038 阻断（非 dyn 兼容）", "tone": "red", "style": "dashed", "curve": 28},
+    {"from": "afit", "to": "boxfut", "label": "宏擦除 Future 尺寸", "tone": "amber", "curve": 24},
+    {"from": "boxfut", "to": "dyn_ok", "label": "固定 16 B 返回值入表", "tone": "teal", "curve": -16}
+  ],
+  "guards_title": "Rust 1.75 – 1.91 两条硬边界",
+  "guards": [
+    "公共 trait 使用原生 async fn 默认触发 async_fn_in_trait 告警：调用方无法追加 + Send，需借 trait-variant 宏",
+    "Pingora #509 确认：只要需要 Box<dyn HttpModule> 异构容器，在标准库补齐动态异步特征前仍离不开 async-trait"
+  ],
+  "note": "来源：Rust 1.75/1.86 博客、RFC 3185/3425 与 cloudflare/pingora#509。"
+}

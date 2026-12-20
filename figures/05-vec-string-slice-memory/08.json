@@ -1,0 +1,73 @@
+{
+  "type": "matrix_diff",
+  "title": "std String 与三大 SSO 布局对照",
+  "subtitle": "64 位小端架构下存储 1,000,000 条 12 B 短字符串的内存总量与堆分配对比（calc/05.py）",
+  "badge": "SSO 横向对照",
+  "width": 1220,
+  "name_col_width": 190,
+  "name_col_title": "字符串类型",
+  "columns": ["栈大小 / 内联上限", "可变性与 Clone", "100 万×12 B 总内存", "核心代价与适用域"],
+  "rows": [
+    {
+      "name": "std::string::String",
+      "subtitle": "标准库默认",
+      "badge": "零拷贝互转",
+      "tone": "blue",
+      "cells": [
+        "24 B / 0 B 内联",
+        "可变；Clone O(N) 堆分配",
+        "38.1 MiB（100 万次分配）",
+        "String ↔ Vec<u8> O(1)，适合长文本与拼接"
+      ]
+    },
+    {
+      "name": "Box<str>",
+      "subtitle": "标准库定长",
+      "badge": "省 20.0%",
+      "tone": "teal",
+      "cells": [
+        "16 B / 0 B 内联",
+        "不可变；Clone O(N) 堆分配",
+        "30.5 MiB（100 万次分配）",
+        "砍掉 8 B cap，适合创建后只读的中长串"
+      ]
+    },
+    {
+      "name": "CompactString",
+      "subtitle": "compact_str",
+      "badge": "内联 24 B",
+      "tone": "green",
+      "cells": [
+        "24 B / 24 B 内联",
+        "可变；Clone O(N)（短串无堆）",
+        "22.9 MiB（0 次逐项分配）",
+        "省 40.0%；借 UTF-8 非法尾字节 192..=255"
+      ]
+    },
+    {
+      "name": "SmolStr",
+      "subtitle": "smol_str",
+      "badge": "O(1) Clone",
+      "tone": "purple",
+      "cells": [
+        "24 B / 23 B 内联",
+        "不可变；溢堆 Arc<str> O(1)",
+        "22.9 MiB（0 次逐项分配）",
+        "省 40.0%；适合 AST/Token 频繁克隆"
+      ]
+    },
+    {
+      "name": "EcoString",
+      "subtitle": "ecow (64-bit LE)",
+      "badge": "仅 16 B",
+      "tone": "amber",
+      "cells": [
+        "16 B / 15 B 内联",
+        "可变 CoW；溢堆 EcoVec O(1)",
+        "15.3 MiB（0 次逐项分配）",
+        "省 60.0%；超 15 B 溢堆，小端最紧凑"
+      ]
+    }
+  ],
+  "note": "来源：calc/05.py 复算；compact_str、smol_str、ecow 官方仓库"
+}

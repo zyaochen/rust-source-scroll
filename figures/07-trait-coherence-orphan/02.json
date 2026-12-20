@@ -1,0 +1,73 @@
+{
+  "type": "log_tape",
+  "title": "菱形超特征 vtable 切片：前缀复用与 TraitVPtr 跳转",
+  "subtitle": "Rust 1.91.1 prepare_vtable_segments 将首超特征铺在前缀实现零成本 Upcast，其余分支插入 8 B TraitVPtr",
+  "badge": "vtable 剖面",
+  "width": 1160,
+  "panels": [
+    {
+      "label": "(a) 4 层单继承 D->C->B->A（各 2 方法，11 槽 = 88 B，0 个 TraitVPtr）",
+      "replicas": [
+        {
+          "label": "dyn D vtable",
+          "role": "88 B 前缀兼容",
+          "icon": "crown",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 24, "cmd": "DSA 24B", "state": "committed"},
+            {"idx": 2, "term": 16, "cmd": "A 方法 x2", "state": "committed"},
+            {"idx": 3, "term": 16, "cmd": "B 方法 x2", "state": "committed"},
+            {"idx": 4, "term": 16, "cmd": "C 方法 x2", "state": "committed"},
+            {"idx": 5, "term": 16, "cmd": "D 方法 x2", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Upcast 代价",
+          "role": "dyn D -> dyn A",
+          "icon": "server",
+          "tone": "green",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "原指针复用", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "0 次内存读", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "头部固定 3 槽 DSA（drop_in_place + size + align = 24 B）；单继承前缀天然合法，Upcast 零指令开销（vtable.rs @1.91.1）"
+    },
+    {
+      "label": "(b) 菱形继承 D->(B,C)->A（各 2 方法，12 槽 = 96 B，含 1 个 C-vptr）",
+      "replicas": [
+        {
+          "label": "dyn D vtable",
+          "role": "96 B 含跳转槽",
+          "icon": "crown",
+          "tone": "purple",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 24, "cmd": "DSA 24B", "state": "committed"},
+            {"idx": 2, "term": 16, "cmd": "A 方法 x2", "state": "committed"},
+            {"idx": 3, "term": 16, "cmd": "B 方法 x2", "state": "committed"},
+            {"idx": 4, "term": 16, "cmd": "C 方法 x2", "state": "committed"},
+            {"idx": 5, "term": 8, "cmd": "C-vptr 8B", "state": "conflict"},
+            {"idx": 6, "term": 16, "cmd": "D 方法 x2", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Upcast 跳转",
+          "role": "dyn D -> dyn C",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 8, "cmd": "读 C-vptr", "state": "pending"},
+            {"idx": 2, "term": 16, "cmd": "换 16B 胖指针", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "Rust 1.86 稳定 Trait Upcasting：转 B/A 直接复用原 vtable；转 C 需经 C-vptr 一跳切至独立 C vtable（来源：calc/07.py）"
+    }
+  ],
+  "note": "RS-07 第 1 章：64 位 vtable 物理槽位与单继承/菱形继承 Trait Upcasting 布局对比。"
+}

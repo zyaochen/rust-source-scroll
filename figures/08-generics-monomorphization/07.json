@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "静态泛型、dyn 虚表与 enum 分派横向对照",
+  "subtitle": "按 100 类处理器（4.0 KiB/体）与 1 亿次调用模型（calc/08.py）量化空间与时间代价",
+  "badge": "分派对照",
+  "width": 1140,
+  "name_col_width": 176,
+  "name_col_title": "分派路线",
+  "columns": ["指针与代码体积 (M=1)", "1 亿次小调用耗时", "开放扩展与 AFIT", "典型适用域"],
+  "rows": [
+    {
+      "name": "泛型 / impl Trait",
+      "subtitle": "静态单态化",
+      "badge": "吞吐优先",
+      "tone": "blue",
+      "cells": [
+        "8 B 窄指针；100 份代码占 400.0 KiB（M=12 达 4.69 MiB）",
+        "内联 50.0–100.0 ms（0.5–1.0 ns/op），无虚表跳",
+        "支持 AFIT/RPITIT 与泛型方法；集合内必须同构类型",
+        "迭代器链、数值内核、百万次/s 以上紧循环"
+      ]
+    },
+    {
+      "name": "&dyn / Box<dyn>",
+      "subtitle": "虚表动态分派",
+      "badge": "编译与体积优",
+      "tone": "teal",
+      "cells": [
+        "16 B 胖指针；1 份代码 + 100 虚表仅 7.1 KiB（省 56.1x）",
+        "单态热命中 300.0 ms（3.0 ns/op）；多态误预测 750.0 ms",
+        "对下游新类型开放扩展；不支持 AFIT（需 async_trait 装箱）",
+        "插件系统、I/O 缓冲边界（如 32 KiB &mut dyn Read）、冷路径"
+      ]
+    },
+    {
+      "name": "封闭 enum 分派",
+      "subtitle": "match 显式分支",
+      "badge": "封闭集合优",
+      "tone": "green",
+      "cells": [
+        "按最大变体对齐（易膨胀）；无需堆分配与虚表",
+        "可内联分支预测，常落于静态与 dyn 之间",
+        "新增变体需改核心 enum；可直接包裹不同 Future 状态机",
+        "变体数量少（<=10）且跨线程高频轮询的状态机"
+      ]
+    },
+    {
+      "name": "泛型薄壳 + 非泛型内核",
+      "subtitle": "RawVecInner 范式",
+      "badge": "双赢折中",
+      "tone": "purple",
+      "cells": [
+        "100 份 64 B 薄壳 + 3 KiB 内核 = 9.2 KiB（省 97.7%）",
+        "薄壳内联做类型转换，内核集中保 32 KiB L1i 命中",
+        "对调用方保留完整泛型 API 体验，零破坏性变更",
+        "std 容器（RawVec）、Into/AsRef 适配层、序列化框架"
+      ]
+    }
+  ],
+  "note": "来源：calc/08.py 输出与 Rust 1.91.1 library/alloc/src/raw_vec/mod.rs。"
+}

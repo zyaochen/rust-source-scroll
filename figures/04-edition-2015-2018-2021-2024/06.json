@@ -1,0 +1,28 @@
+{
+  "type": "state_machine",
+  "title": "cargo fix --edition 迁移状态机：双态补丁后仍须人工语义审计",
+  "subtitle": "Cargo 通过 --force-warn rust-2024-compatibility 与 --cap-lints=allow 生成双 Edition 兼容代码",
+  "badge": "迁移状态机",
+  "width": 1160,
+  "row_height": 176,
+  "states": [
+    {"id": "prep", "label": "1. 依赖与基线锁定", "sub": "cargo update + 锁定 rustc >= 1.85", "row": 0, "col": 0, "tone": "slate", "icon": "server"},
+    {"id": "autofix", "label": "2. 自动双态改写", "sub": "cargo fix --edition（覆盖约 83.3%）", "row": 0, "col": 1, "tone": "blue", "icon": "clock"},
+    {"id": "bump", "label": "3. 切换 Cargo.toml", "sub": "手动写入 edition = 2024 与 resolver", "row": 0, "col": 2, "tone": "amber", "icon": "server"},
+    {"id": "audit", "label": "4. 语义与盲区审计", "sub": "复核 match/use<..>/unsafe/cfg 与测试", "row": 1, "col": 2, "tone": "purple", "icon": "crown"},
+    {"id": "done", "label": "5. 全矩阵验证通过", "sub": "跨 target/feature CI + cargo fmt", "row": 1, "col": 0, "tone": "green", "icon": "crown"}
+  ],
+  "transitions": [
+    {"from": "prep", "to": "autofix", "label": "基线测试全绿", "tone": "blue", "curve": -16},
+    {"from": "autofix", "to": "bump", "label": "MachineApplicable 补丁落盘", "tone": "amber", "curve": -16},
+    {"from": "bump", "to": "audit", "label": "cargo test 暴露残余 16.7%", "tone": "red", "curve": 40},
+    {"from": "audit", "to": "done", "label": "清除保守桩与 unsafe 审计", "tone": "green", "curve": 18},
+    {"from": "audit", "to": "autofix", "label": "增补 --all-features 重跑", "tone": "purple", "style": "dashed", "curve": -32}
+  ],
+  "guards_title": "迁移引擎不变量（rustc_lint/src/context.rs）",
+  "guards": [
+    "双 Edition 可编译不变量：cargo fix 产物必须同时在旧版与新版 Edition 下通过编译",
+    "保守语义不变量：涉及锁守卫（if let -> match）或闭包捕获（let _ = &x）时优先维持旧行为，避免静默改逻辑"
+  ],
+  "note": "来源：Edition Guide 迁移章节、compiler/rustc_lint/src/context.rs @1.91.1 与 calc/04.py。"
+}

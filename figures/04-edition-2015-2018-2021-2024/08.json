@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "上游小版本升 Edition 2024，6 天内击穿下游 Cargo 1.84 构建链",
+  "subtitle": "还原 2025-02 RustCrypto/formats#1684 与 2026-01 cloudflare/pingora#785 同一类 MSRV 断层路径",
+  "badge": "事故时序",
+  "width": 1160,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "rust", "label": "Rust Release", "role": "1.85.0 稳定 2024", "tone": "blue", "icon": "crown"},
+    {"id": "leaf", "label": "上游叶 Crate", "role": "base64ct / rmp", "tone": "amber", "icon": "server"},
+    {"id": "cargo", "label": "Cargo < 1.85", "role": "无 lock / resolver v2", "tone": "purple", "icon": "clock"},
+    {"id": "ci", "label": "下游服务 / 库 CI", "role": "pingora 0.6 / Anchor", "tone": "red", "icon": "crash"}
+  ],
+  "events": [
+    {"node": "rust", "t": 1.0, "kind": "dot", "label": "2025-02-20 1.85 发布", "tone": "blue"},
+    {"node": "leaf", "t": 3.0, "kind": "dot", "label": "次版本升 edition=2024", "tone": "amber"},
+    {"node": "cargo", "t": 6.4, "kind": "crash", "label": "解析清单报 feature edition2024", "tone": "red"},
+    {"node": "ci", "t": 8.6, "kind": "crash", "label": "100.0% 无锁 1.84 CI 阻断", "tone": "red"}
+  ],
+  "messages": [
+    {"from": "rust", "to": "leaf", "t1": 1.2, "t2": 2.8, "label": "edition=2024 + rust-version=1.85", "tone": "blue"},
+    {"from": "leaf", "to": "cargo", "t1": 3.2, "t2": 5.0, "label": "SemVer 兼容发版（0.8.15 / 1.7.0）", "mono": true, "tone": "amber"},
+    {"from": "cargo", "to": "ci", "t1": 5.4, "t2": 6.4, "label": "宽松约束选入最高次版本", "tone": "purple"},
+    {"from": "cargo", "to": "ci", "t1": 6.6, "t2": 8.4, "label": "failed to parse manifest（未提示需 1.85）", "mono": true, "tone": "red", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "ci", "t": 5.0, "text": "止血路径：二进制提交 Cargo.lock 或锁死 =1.6.0；库升 MSRV 至 1.85 或收紧上限并在 CI 跑 MSRV 验证（cargo#15305 补齐报错提示）。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "来源：cloudflare/pingora#785、RustCrypto/formats#1684、Lokathor/bytemuck#306 与 rust-lang/cargo#15305。"
+}

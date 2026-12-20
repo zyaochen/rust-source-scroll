@@ -1,0 +1,57 @@
+{
+  "type": "log_tape",
+  "title": "SipHash-1-3 状态字布局与 8 B 分块压缩流",
+  "subtitle": "State 按 (v0,v2,v1,v3) 排列利于 SIMD 向量化；str 末尾补 0xFF 防前缀碰撞，每轮执行 14 次 ARX",
+  "badge": "布局剖面",
+  "panels": [
+    {
+      "label": "(a) #[repr(C)] State 256 位初始状态与魔数异或（k0, k1 来自 RandomState）",
+      "replicas": [
+        {
+          "label": "State (32 B)",
+          "role": "v0,v2 成对 / v1,v3 成对",
+          "icon": "server",
+          "tone": "blue",
+          "entries": [
+            {"idx": 0, "term": 0, "cmd": "v0=k0^somepseu", "state": "committed"},
+            {"idx": 1, "term": 0, "cmd": "v2=k0^lygenera", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "v1=k1^dorandom", "state": "committed"},
+            {"idx": 3, "term": 0, "cmd": "v3=k1^tedbytes", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "四个 64 位魔数拼接即 ASCII \"somepseudorandomlygeneratedbytes\"；(v0,v2) 与 (v1,v3) 成对摆放方便编译器自动生成 SIMD 指令"
+    },
+    {
+      "label": "(b) 对比 8 B u64（5 轮 / 70 ARX）与 16 B &str（补 0xFF 成 17 B，6 轮 / 84 ARX）",
+      "replicas": [
+        {
+          "label": "u64 (8 B)",
+          "role": "2 块 x 1 + 3 = 5 轮",
+          "icon": "crown",
+          "tone": "green",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "m0 (8 B) c=1", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "len=8|0 c=1", "state": "committed"},
+            {"idx": 3, "term": 3, "cmd": "v2^=0xff d=3", "state": "committed"},
+            {"idx": 4, "term": 3, "cmd": "v0^v1^v2^v3", "state": "committed"}
+          ]
+        },
+        {
+          "label": "&str (16 B)",
+          "role": "3 块 x 1 + 3 = 6 轮",
+          "icon": "server",
+          "tone": "amber",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "m0[0..8] c=1", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "m1[8..16] c=1", "state": "committed"},
+            {"idx": 3, "term": 3, "cmd": "len=17|FF c=1", "state": "conflict"},
+            {"idx": 4, "term": 4, "cmd": "v2^=0xff d=3", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "SipHasher13 未覆写 write_u64（#69152），8 B 整数走字节流仍需 5 轮 70 次 ARX；str 末尾 0xFF 永不出现在合法 UTF-8 中"
+    }
+  ],
+  "note": "来源：library/core/src/hash/sip.rs @Rust 1.91.1 与 calc/06.py ARX 轮数复算。"
+}

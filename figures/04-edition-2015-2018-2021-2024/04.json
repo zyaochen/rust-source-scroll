@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "if let 临时锁守卫时序：2021 跨 else 阻塞 502 µs，2024 提前释放",
+  "subtitle": "region.rs 在 Edition 2024 切换 ScopeData::IfThenRescope，else 分支前即 drop 临时 MutexGuard",
+  "badge": "时序对比",
+  "width": 1160,
+  "lane_height": 112,
+  "nodes": [
+    {"id": "e21", "label": "Rust 2021 路径", "role": "ScopeData::IfThen", "tone": "red", "icon": "crash"},
+    {"id": "fix", "label": "cargo fix 改写", "role": "转为 match 保旧语义", "tone": "amber", "icon": "clock"},
+    {"id": "e24", "label": "Rust 2024 路径", "role": "IfThenRescope", "tone": "green", "icon": "crown"},
+    {"id": "mtx", "label": "共享 Mutex", "role": "单锁临界区", "tone": "blue", "icon": "server"}
+  ],
+  "events": [
+    {"node": "e21", "t": 1.2, "t2": 8.2, "kind": "gc_pause", "label": "持锁穿越 else（502.0 µs）", "pos": "above", "tone": "red"},
+    {"node": "e21", "t": 5.8, "kind": "crash", "label": "else 再加锁即自死锁", "tone": "red"},
+    {"node": "fix", "t": 1.5, "t2": 8.0, "kind": "gc_pause", "label": "match 保守保活（502.0 µs）", "pos": "above", "tone": "amber"},
+    {"node": "e24", "t": 1.6, "t2": 3.0, "kind": "gc_pause", "label": "仅查询期持锁（2.0 µs）", "pos": "above", "tone": "green"},
+    {"node": "e24", "t": 3.8, "kind": "dot", "label": "进 else 前 drop 守卫", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "e21", "to": "mtx", "t1": 0.6, "t2": 1.2, "label": "lock() 查表 2.0 µs", "mono": true, "tone": "red"},
+    {"from": "e24", "to": "mtx", "t1": 1.4, "t2": 2.0, "label": "2024 lock()", "mono": true, "tone": "green"},
+    {"from": "e24", "to": "mtx", "t1": 3.8, "t2": 4.6, "label": "unlock() 后跑 500 µs 回退", "mono": true, "tone": "green"},
+    {"from": "e21", "to": "mtx", "t1": 8.2, "t2": 8.9, "label": "else 结束才 unlock（1,992 ops/s）", "mono": true, "tone": "red", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "mtx", "t": 6.6, "text": "2024 将锁持有从 502.0 µs 压至 2.0 µs（251.0×，吞吐 500,000 ops/s），也是 Rust 1.88 let chains 仅限 2024 的前置条件。", "side": "bottom", "tone": "green"}
+  ],
+  "note": "来源：compiler/rustc_hir_analysis/src/check/region.rs @1.91.1、Rust 1.88 发布说明与 calc/04.py 复算。"
+}

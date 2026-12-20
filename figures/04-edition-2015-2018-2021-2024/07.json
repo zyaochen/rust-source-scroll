@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "cargo fix --edition 自动化覆盖与四大工程盲区对照",
+  "subtitle": "30 Crate 示意工作区 180 处诊断中 83.3% 自动改写（58.3% 纯机械 + 25.0% 需语义复核），16.7% 须人工处理",
+  "badge": "盲区对照",
+  "width": 1180,
+  "name_col_width": 190,
+  "name_col_title": "变更类别",
+  "columns": ["代表 lint / 机制", "cargo fix 动作", "残留风险", "工程处置"],
+  "rows": [
+    {
+      "name": "纯机械语法（58.3%）",
+      "subtitle": "105 / 180 处（示意）",
+      "badge": "高置信",
+      "tone": "green",
+      "cells": [
+        "keyword_idents_2024、missing_unsafe_on_extern、unsafe_attr_outside_unsafe",
+        "自动改写为 r#gen、unsafe extern、#[unsafe(no_mangle)]",
+        "极低（仅需确认 extern 签名契约）",
+        "抽检 git diff 即可批量合入"
+      ]
+    },
+    {
+      "name": "保守语义改写（25.0%）",
+      "subtitle": "45 / 180 处（示意）",
+      "badge": "须审 diff",
+      "tone": "amber",
+      "cells": [
+        "if_let_rescope、impl_trait_overcaptures、deprecated_safe_2024",
+        "改为 match、追加 + use<..>、包裹 unsafe { set_var } + TODO",
+        "match 保留旧锁死锁；unsafe 块仅消报错未证明单线程",
+        "逐条确认是否删 match 桩或改用 Command::env"
+      ]
+    },
+    {
+      "name": "非自动告警与条件分支（16.7%）",
+      "subtitle": "30 / 180 处（示意）",
+      "badge": "纯人工",
+      "tone": "red",
+      "cells": [
+        "tail_expr_drop_order、未激活 #[cfg]、过程宏展开与 doctest",
+        "仅告警或完全漏检（未进本次 check 视图）",
+        "切换 Cargo.toml 后跨平台/特性矩阵直接编译失败",
+        "加 --all-targets --all-features 与多 target 交叉检查"
+      ]
+    },
+    {
+      "name": "Cargo 清单与 MSRV",
+      "subtitle": "workspace 全局生效",
+      "badge": "外溢风险",
+      "tone": "purple",
+      "cells": [
+        "edition = 2024 隐含 resolver = 3 与 MSRV >= 1.85",
+        "cargo fix 不改 Cargo.toml，也不校验下游工具链",
+        "发版即击穿未锁 Cargo.lock 的 < 1.85 消费者构建",
+        "库 crate 升级前先评估消费者 MSRV 窗口并补 CI 验证"
+      ]
+    }
+  ],
+  "note": "来源：Edition Guide、rustc-dev-guide/guides/editions.md 与 calc/04.py（示意工作区 30 Crate 算例）。"
+}

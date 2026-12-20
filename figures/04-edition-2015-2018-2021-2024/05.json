@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "四代 Edition 四维对照：从语法清理转向安全与作用域收口",
+  "subtitle": "2018 → 2021 → 2024 迁移 lint 从 4 条翻倍至 16 条，语义变更占比升至 50.0%",
+  "badge": "四代对照",
+  "width": 1240,
+  "name_col_width": 176,
+  "name_col_title": "Edition / 基线",
+  "columns": ["关键词与 Prelude", "借用与作用域", "unsafe 边界", "Cargo 与解析器"],
+  "rows": [
+    {
+      "name": "Rust 2015",
+      "subtitle": "Rust 1.0 · 永续默认",
+      "badge": "基线",
+      "tone": "slate",
+      "cells": [
+        "47 关键词；v1 基础 Prelude",
+        "词法作用域（1.36/1.40 后补 NLL）",
+        "unsafe fn 内默认隐式 unsafe",
+        "resolver v1；省略 edition 恒回退 2015"
+      ]
+    },
+    {
+      "name": "Rust 2018",
+      "subtitle": "Rust 1.31 · 4 lint",
+      "badge": "路径统一",
+      "tone": "amber",
+      "cells": [
+        "51 关键词（+async/await/dyn/try）",
+        "首发 NLL；去掉 extern crate 样板",
+        "与 2015 一致，无新增硬错误",
+        "resolver v1；cargo new 曾默认 2018"
+      ]
+    },
+    {
+      "name": "Rust 2021",
+      "subtitle": "Rust 1.56 · 8 lint",
+      "badge": "精准捕获",
+      "tone": "teal",
+      "cells": [
+        "51 关键词 + 保留前缀；Prelude +3 trait",
+        "RFC 2229 字段拆分捕获；数组 into_iter",
+        "panic! 统一格式化，无新增 unsafe 约束",
+        "resolver v2 特性解耦；新增 rust-version"
+      ]
+    },
+    {
+      "name": "Rust 2024",
+      "subtitle": "Rust 1.85 · 16 lint",
+      "badge": "当前默认",
+      "tone": "blue",
+      "cells": [
+        "52 关键词（+gen）；Prelude +Future/IntoFuture",
+        "RPIT 全捕获；if let/尾表达式早析构；1.88 let chains",
+        "unsafe extern/属性、禁 static mut 引用、set_var 降 unsafe",
+        "resolver v3 MSRV 感知；cargo new 默认 2024"
+      ]
+    }
+  ],
+  "note": "来源：Edition Guide、Rust 1.31/1.56/1.85/1.88 发布说明与 calc/04.py。"
+}

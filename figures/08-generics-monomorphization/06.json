@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "四种内联标注在单态化与跨 crate 中的行为差异",
+  "subtitle": "rustc_mir_transform/inline.rs 与 rustc_middle/mir/mono.rs 共同决定实例化模式与 CGU 复制倍数",
+  "badge": "内联对照",
+  "width": 1140,
+  "name_col_width": 176,
+  "name_col_title": "标注",
+  "columns": ["MIR 内联门槛", "跨 crate 与实例化模式", "CGU 复制与膨胀风险", "工程适用边界"],
+  "rows": [
+    {
+      "name": "无标注",
+      "subtitle": "InlineAttr::None",
+      "badge": "默认基线",
+      "tone": "slate",
+      "cells": [
+        "默认阈值 50（<=3 块加至 62）",
+        "非泛型 GloballyShared（跨 crate 不内联，除非 LTO）；泛型自动跨 crate",
+        "非泛型仅编 1 份；泛型优化下 LocalCopy 最多 16 份",
+        "绝大多数函数与泛型默认选择，先测再加标注"
+      ]
+    },
+    {
+      "name": "#[inline]",
+      "subtitle": "InlineAttr::Hint",
+      "badge": "跨 crate 开关",
+      "tone": "blue",
+      "cells": [
+        "跨 crate 可内联阈值 100（<=3 块加至 125）",
+        "写入 MIR 元数据，优化构建走 LocalCopy 进入调用方 CGU",
+        "非泛型小库函数跨 crate 提速，大函数会令编译与体积膨胀",
+        "库对外暴露的小型非泛型热函数（泛型加它通常冗余）"
+      ]
+    },
+    {
+      "name": "#[inline(always)]",
+      "subtitle": "InlineAttr::Always",
+      "badge": "高膨胀风险",
+      "tone": "red",
+      "cells": [
+        "MIR 仍受阈值约束，但 LLVM 侧带 alwaysinline 强力展开",
+        "连 debug(-O0) 也强制 LocalCopy，复制进全部引用 CGU",
+        "300 行词法器标此属性曾令单个反序列化函数扩至 3.7x（135,861 B）",
+        "仅限极短热路径或 SIMD target_feature，禁用在百行大函数"
+      ]
+    },
+    {
+      "name": "#[inline(never)]",
+      "subtitle": "InlineAttr::Never",
+      "badge": "冷路径止血",
+      "tone": "green",
+      "cells": [
+        "禁止 MIR 与 LLVM 内联，保留清晰调用帧与符号",
+        "泛型函数标此属性可切回 GloballyShared，免去多 CGU 重复",
+        "消除冷路径膨胀并保住热路径 L1i 缓存命中率",
+        "panic 路径（如 capacity_overflow）、冷分支与非泛型内核"
+      ]
+    }
+  ],
+  "note": "来源：compiler/rustc_mir_transform/src/inline.rs、rustc_middle/src/mir/mono.rs @1.91.1 与 nickb.dev (2023)。"
+}

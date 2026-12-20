@@ -1,0 +1,69 @@
+{
+  "type": "log_tape",
+  "title": "SimplifiedType 分桶与 blanket impls 重叠比对成本剖面",
+  "subtitle": "specialization_graph.rs 按简化 Self 类型分桶，跨桶具体实现 0 次比对；每增 1 条 blanket impl 扫描全表 N 次",
+  "badge": "分桶剖面",
+  "width": 1160,
+  "panels": [
+    {
+      "label": "(a) N=200 个具体类型 impl：无分桶 O(N^2) vs SimplifiedType 分桶（B=0 / B=2 / B=5）",
+      "replicas": [
+        {
+          "label": "朴素两两比对",
+          "role": "全图 O(N^2)",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "B=0: 19900对", "state": "conflict"},
+            {"idx": 2, "term": 2, "cmd": "B=2: 20301对", "state": "conflict"},
+            {"idx": 3, "term": 5, "cmd": "B=5: 20910对", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "分桶裁剪后",
+          "role": "Children 索引",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "B=0: 0对(-100.0%)", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "B=2: 401对(-98.0%)", "state": "committed"},
+            {"idx": 3, "term": 5, "cmd": "B=5: 1010对(-95.2%)", "state": "pending"}
+          ]
+        }
+      ],
+      "callout": "N=1000 且 B=0 时分桶将 499,500 次比对压至 0 次；但 B=5 时 blanket 需遍历全桶触发 5,010 次核验（来源：calc/07.py）"
+    },
+    {
+      "label": "(b) Children 内部存储结构：non_blanket_impls 哈希桶 + blanket_impls 线性表",
+      "replicas": [
+        {
+          "label": "non_blanket",
+          "role": "FxIndexMap 分桶",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "Adt(Foo)", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "Adt(Bar)", "state": "committed"},
+            {"idx": 3, "term": 1, "cmd": "Slice/Ref", "state": "committed"}
+          ]
+        },
+        {
+          "label": "blanket_impls",
+          "role": "Vec<DefId> 必扫",
+          "icon": "clock",
+          "tone": "amber",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 200, "cmd": "impl<T> Tr", "state": "pending"},
+            {"idx": 2, "term": 200, "cmd": "匹配全 N 桶", "state": "pending"}
+          ]
+        }
+      ],
+      "callout": "每条 blanket impl 的 Self 无法 simplify_type，只能走 PotentialSiblings::Unfiltered 全量比对（specialization_graph.rs @1.91.1）"
+    }
+  ],
+  "note": "RS-07 第 2 章：Trait 特化图按 SimplifiedType 分桶与 blanket impl 线性放大效应。"
+}

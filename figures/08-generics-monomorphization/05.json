@@ -1,0 +1,32 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "dyn 兼容性边界：编译期拦截的五类违规项",
+  "subtitle": "凡无法在未知具体 Self 类型下填入固定长度虚表槽的关联项，都会被 dyn_compatibility.rs 拦截",
+  "badge": "边界拓扑",
+  "body_height": 470,
+  "nodes": [
+    {"id": "ok_recv", "label": "合法接收者", "tag": "&self/Box/Arc/Pin", "angle": -90, "tone": "green", "icon": "crown"},
+    {"id": "ok_sized", "label": "Self: Sized 逃生门", "tag": "仅静态调用/不入表", "angle": -30, "tone": "teal", "icon": "server"},
+    {"id": "v_generic", "label": "泛型/常量泛型方法", "tag": "fn f<A> 无限槽位", "angle": 30, "tone": "red", "icon": "crash"},
+    {"id": "v_self", "label": "非接收者位 Self", "tag": "入参/返回尺寸未知", "angle": 90, "tone": "red", "icon": "crash"},
+    {"id": "v_afit", "label": "AFIT / RPITIT", "tag": "不透明返回大小不定", "angle": 150, "tone": "amber", "icon": "crash"},
+    {"id": "v_const", "label": "关联常量与 GAT", "tag": "无对象约束/泛型关联", "angle": 210, "tone": "red", "icon": "crash"}
+  ],
+  "groups": [
+    {"label": "允许构成 dyn Trait", "members": ["ok_recv", "ok_sized"], "tone": "green"},
+    {"label": "触发 E0038 拦截", "members": ["v_generic", "v_self", "v_afit", "v_const"], "tone": "red"}
+  ],
+  "edges": [
+    {"from": "v_generic", "to": "ok_sized", "label": "加 where Self: Sized 豁免", "tone": "teal", "dashed": true, "curve": -16},
+    {"from": "v_afit", "to": "ok_recv", "label": "改 Box<dyn Future> 擦除", "tone": "amber", "dashed": true, "curve": 18}
+  ],
+  "side_notes": [
+    {
+      "title": "Rust 1.84 正名",
+      "text": "lang-team#286 将 object safety 更名为 dyn compatibility；只允许 1 个主特征 + 任意个 auto trait（如 Send + Sync）。",
+      "tone": "blue"
+    }
+  ],
+  "note": "来源：compiler/rustc_trait_selection/src/traits/dyn_compatibility.rs @1.91.1 与 lang-team#286。"
+}

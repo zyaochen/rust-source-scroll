@@ -1,0 +1,27 @@
+{
+  "type": "state_machine",
+  "title": "RawTable 桶槽三态与 50% 墓碑原地重整",
+  "subtitle": "删除仅在跨满一整组无空位时留墓碑；growth_left 耗尽且存活 <= 有效容量 50% 时零分配原地重整",
+  "badge": "状态机涂鸦",
+  "row_height": 176,
+  "states": [
+    {"id": "empty", "label": "EMPTY (0xFF)", "sub": "探测遇此即止；新插入扣 growth_left", "row": 0, "col": 0, "tone": "green", "icon": "server"},
+    {"id": "full", "label": "FULL (0xxxxxxx)", "sub": "低 7 位存 h2；数据槽持有有效 (K, V)", "row": 0, "col": 1, "tone": "blue", "icon": "crown"},
+    {"id": "del", "label": "DELETED (0x80)", "sub": "墓碑：查找越过，插入复用不扣 growth_left", "row": 1, "col": 1, "tone": "amber", "icon": "clock"},
+    {"id": "rehash", "label": "Rehash / Resize", "sub": "<=50% 容量原地重整，>50% 翻倍扩容", "row": 1, "col": 0, "tone": "purple", "icon": "server"}
+  ],
+  "transitions": [
+    {"from": "empty", "to": "full", "label": "insert（growth_left -= 1）", "tone": "blue", "curve": -22},
+    {"from": "full", "to": "empty", "label": "erase 邻组有 EMPTY", "tone": "green", "curve": 24},
+    {"from": "full", "to": "del", "label": "erase 连续满/删 >= WIDTH", "tone": "amber", "curve": -20},
+    {"from": "del", "to": "full", "label": "新键复用墓碑槽", "tone": "blue", "curve": 24},
+    {"from": "del", "to": "rehash", "label": "growth_left == 0", "tone": "red", "curve": -16},
+    {"from": "rehash", "to": "empty", "label": "原地清墓碑并复位 growth_left", "tone": "purple", "curve": -20}
+  ],
+  "guards_title": "RawTable 扩容与清理护栏（hashbrown v0.15.5）",
+  "guards": [
+    "有效负载上限 7/8（87.5%）：至少保留 12.5% EMPTY 槽，确保未命中查找必然终止",
+    "原地重整门槛 new_items <= full_capacity / 2：先以 SIMD 将 FULL->DELETED、特殊->EMPTY 再搬移，带 Drop guard 防 Hash panic 泄漏"
+  ],
+  "note": "来源：hashbrown v0.15.5 src/raw/mod.rs::erase、reserve_rehash_inner 与 rehash_in_place。"
+}

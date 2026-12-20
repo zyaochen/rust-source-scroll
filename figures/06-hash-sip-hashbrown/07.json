@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "四大 Rust Hasher 对照：算法、体积与防护域",
+  "subtitle": "从密码学抗碰撞到整型极速多项式，每种哈希器都在单键延迟与抗攻击边界间画清红线",
+  "badge": "硬核对照",
+  "width": 1140,
+  "name_col_width": 184,
+  "name_col_title": "Hasher 方案",
+  "columns": ["核心算法", "BuildHasher 体积", "抗 HashDoS 能力", "适用边界"],
+  "rows": [
+    {
+      "name": "std RandomState",
+      "subtitle": "SipHash-1-3",
+      "badge": "默认最稳",
+      "tone": "blue",
+      "cells": [
+        "ARX 压缩（1+3 轮，u64 需 70 ARX）",
+        "16 B（k0, k1），每表 k0+1",
+        "强（128 位 OS 熵，公开输入默认防线）",
+        "公网 HTTP/JSON/配置解析等不可信键"
+      ]
+    },
+    {
+      "name": "foldhash",
+      "subtitle": "hashbrown 0.15 默认",
+      "badge": "快速随机",
+      "tone": "green",
+      "cells": [
+        "宽乘法折叠 + 每进程随机种子",
+        "16 B（Fast/Quality 双配置）",
+        "弱（官方声明 minimally DoS-resistant）",
+        "受控内部服务、大吞吐通用表"
+      ]
+    },
+    {
+      "name": "aHash",
+      "subtitle": "硬件 AES 加速",
+      "badge": "依赖指令",
+      "tone": "teal",
+      "cells": [
+        "AES-NI / ARMv8 AES（缺特性退乘法）",
+        "32 B（随机状态，略大）",
+        "中等（无 AES 目标性能与质量回落）",
+        "启用 +aes 且长字符串居多的受控表"
+      ]
+    },
+    {
+      "name": "rustc-hash v2",
+      "subtitle": "FxHasher（代 fxhash）",
+      "badge": "整型极速",
+      "tone": "amber",
+      "cells": [
+        "多项式 + 单次旋转 / wyhash 风格切片",
+        "0 B（默认零随机确定性）",
+        "无（易遭碰撞攻击及同序反序列化退化）",
+        "编译器 IR、受控整型 ID（须预分配）"
+      ]
+    }
+  ],
+  "note": "来源：Rust 1.91.1 std/src/hash/random.rs、hashbrown v0.15.5、orlp/foldhash、tkaitchuck/aHash 与 rust-lang/rustc-hash。"
+}

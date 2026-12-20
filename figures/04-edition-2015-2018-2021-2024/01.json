@@ -1,0 +1,62 @@
+{
+  "type": "evolution_chain",
+  "title": "Rust Edition 四代演进：前端渐进换血而不分裂生态",
+  "subtitle": "从 2015 基线到 2024 边界重塑，全部 172 处 Edition 判定止步前端与 HIR，后端零分叉",
+  "badge": "演进链",
+  "cols": 4,
+  "width": 1240,
+  "steps": [
+    {
+      "era": "Rust 1.0 · 2015",
+      "title": "稳定性公理与 47 关键词",
+      "problem": "1.0 承诺永不破坏旧代码，但语法与模块路径债快速累积",
+      "breakthrough": "确立 stability without stagnation 与默认 Edition2015 基线",
+      "new_pain": "async/dyn 无关键字可用，extern crate 样板与词法借用冗长",
+      "tone": "slate"
+    },
+    {
+      "era": "Rust 1.31 · 2018",
+      "title": "路径统一与 4 条迁移 lint",
+      "problem": "RFC 2052 需在不拆裂 crates.io 前提下引入新关键字",
+      "breakthrough": "引入 async/await/dyn/try，落地 NLL 与 Span 卫生跨代互操作",
+      "new_pain": "闭包仍整结构体捕获，数组 into_iter 仍返回引用而非值",
+      "tone": "amber"
+    },
+    {
+      "era": "Rust 1.56 · 2021",
+      "title": "精准捕获与 8 条迁移 lint",
+      "problem": "闭包误捕整块结构体引发借用冲突与多余 Drop/Send 束缚",
+      "breakthrough": "RFC 2229 字段拆分捕获、Prelude 增 3 trait 与 resolver v2",
+      "new_pain": "RPIT 捕获隐晦、if let 临时锁跨 else、set_var 仍伪装安全",
+      "tone": "teal"
+    },
+    {
+      "era": "Rust 1.85 · 2024",
+      "title": "安全与作用域收口（16 lint）",
+      "problem": "set_var 跨线程 UB、if let 拖死 let chains、MSRV 难自动感知",
+      "breakthrough": "RPIT 全捕获、临时量提前析构、unsafe 收紧、gen 保留与 resolver v3",
+      "new_pain": "低版本 Cargo 遇 edition2024 直接报解析失败，MSRV 断层放大",
+      "tone": "blue"
+    }
+  ],
+  "branches": [
+    {
+      "title": "rustc 编译期默认：恒定 2015",
+      "detail": "DEFAULT_EDITION = Edition2015 永不改变，保证裸调用旧构建脚本永不退化",
+      "tone": "green"
+    },
+    {
+      "title": "Cargo 新建默认：随最新稳定版跃迁",
+      "detail": "自 Rust 1.85 起 cargo new 默认写入 edition = 2024 并隐含 resolver = 3",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心边界",
+      "text": "Edition 不是 Python 2/3：Rust 1.91.1 中 Borrowck 与 LLVM 后端 Edition 分叉为 0 处，四代 crate 共生同一二进制。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：RFC 2052、Rust 1.31/1.56/1.85 发布说明与 compiler/rustc_span/src/edition.rs @1.91.1，数字见 calc/04.py。"
+}

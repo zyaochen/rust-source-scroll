@@ -1,0 +1,25 @@
+{
+  "type": "decision_tree",
+  "title": "遭遇 E0117/E0119/E0210 的工程选型决策树",
+  "subtitle": "按报错根因逐层定位：先判 Trait/Type 归属权，再决定用 Newtype、扩展特征还是拆包重构",
+  "badge": "排障决策",
+  "width": 1240,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "报错是孤儿违规（E0117/E0210）还是实现重叠（E0119）？"},
+    {"id": "q2", "kind": "question", "label": "需满足外部 Trait 约束，还是仅加方法？"},
+    {"id": "o_newtype", "kind": "recommend", "label": "透明 Newtype 包装（#[repr(transparent)]）", "detail": "0 B 内存代价，可配 Deref/From；彻底隔离外部类型所有权", "tone": "green"},
+    {"id": "o_ext", "kind": "recommend", "label": "定义本地 Extension Trait", "detail": "无需包装值即可调用扩展方法，适合业务域工具集", "tone": "blue"},
+    {"id": "q3", "kind": "question", "label": "E0119 是否源自上游新 blanket impl？"},
+    {"id": "o_narrow", "kind": "recommend", "label": "收窄局部实现 / 反转参数位 / 改用类型标记分流", "detail": "避开与 blanket impl 重合，库作者新增 blanket impl 按大版本 SemVer 发版", "tone": "teal"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：用关联类型投影绕过 E0210 或强开 Nightly specialization", "detail": "投影绕行触发 #124559 未来不兼容警告；specialization 尚未健全稳定", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "q2", "label": "E0117 / E0210 孤儿违规", "tone": "blue"},
+    {"from": "q1", "to": "q3", "label": "E0119 实现重叠", "tone": "amber"},
+    {"from": "q2", "to": "o_newtype", "label": "满足外部 Trait", "tone": "green"},
+    {"from": "q2", "to": "o_ext", "label": "仅补充便捷方法", "tone": "blue"},
+    {"from": "q3", "to": "o_narrow", "label": "重构边界 / 升级主版本", "tone": "teal"},
+    {"from": "q3", "to": "warn", "label": "试图硬绕检查", "tone": "red"}
+  ],
+  "note": "RS-07 第 4 章：Coherence 编译错误分类定位与工程重构决策树。"
+}

@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "orphan_check 线性扫描时序：Local 合法性与 Remote 负向",
+  "subtitle": "Rust 1.91.1 orphan_check_trait_ref 沿 T0, T1..Tn 扫描，并用 InCrate::Remote 支撑跨 Crate 负向推理",
+  "badge": "孤儿时序",
+  "width": 1180,
+  "lane_height": 98,
+  "nodes": [
+    {"id": "hir", "label": "orphan_check_impl", "role": "HIR 入口", "tone": "blue", "icon": "crown"},
+    {"id": "local", "label": "InCrate::Local", "role": "Proper / Compat", "tone": "green", "icon": "server"},
+    {"id": "remote", "label": "InCrate::Remote", "role": "未知 Crate 探针", "tone": "purple", "icon": "clock"},
+    {"id": "diag", "label": "Diagnostic / Lint", "role": "E0117 / E0210", "tone": "red", "icon": "crash"}
+  ],
+  "events": [
+    {"node": "local", "t": 2.2, "kind": "dot", "label": "扫描 T0: Vec<T> 已覆盖", "tone": "green"},
+    {"node": "local", "t": 3.8, "kind": "dot", "label": "命中 T1: LocalType -> OK", "tone": "green"},
+    {"node": "remote", "t": 6.8, "kind": "dot", "label": "Infer 视作潜在远端本地类型", "tone": "purple"},
+    {"node": "diag", "t": 9.0, "kind": "crash", "label": "投影 Compat 回落发警告", "tone": "amber"}
+  ],
+  "messages": [
+    {"from": "hir", "to": "local", "t1": 0.7, "t2": 1.8, "label": "Mode::Proper(From<Local> for Vec<T>)", "mono": true, "tone": "blue"},
+    {"from": "local", "to": "hir", "t1": 4.0, "t2": 4.9, "label": "Ok(()) (Rust 1.41+ 放行)", "tone": "green"},
+    {"from": "hir", "to": "remote", "t1": 5.6, "t2": 6.5, "label": "trait_ref_is_knowable(Local: Error)", "mono": true, "tone": "purple"},
+    {"from": "remote", "to": "hir", "t1": 7.1, "t2": 8.0, "label": "Err -> 下游不可实现，可做负向推理", "tone": "green"},
+    {"from": "local", "to": "diag", "t1": 8.2, "t2": 8.9, "label": "Proper 败但 Compat 过 -> #124559 lint", "tone": "amber", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "remote", "t": 6.8, "text": "对偶原则：Local 宁可错杀绝不误放（无假阳性）；Remote 宁可疑有绝不漏判（无假阴性）。来源：rustc_next_trait_solver/src/coherence.rs @1.91.1。", "side": "bottom", "tone": "purple"}
+  ],
+  "note": "RS-07 第 3 章：orphan_check_trait_ref 在 Local 与 Remote 模式下的对偶判定时序。"
+}

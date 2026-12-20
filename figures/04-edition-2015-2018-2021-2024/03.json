@@ -1,0 +1,71 @@
+{
+  "type": "log_tape",
+  "title": "闭包精准捕获对比：2018 搬运整块 512 B，2021 仅取 8 B 字段",
+  "subtitle": "RFC 2229（upvar.rs enable_precise_capture）将闭包捕获从根变量收缩到最小字段投影",
+  "badge": "布局剖面",
+  "width": 1160,
+  "panels": [
+    {
+      "label": "(a) Rust 2018：move || s.id + 1 捕获整个结构体 s（512 B），并牵连不可 Send 的 Rc 兄弟字段",
+      "replicas": [
+        {
+          "label": "Struct s (512 B)",
+          "role": "原栈布局",
+          "icon": "server",
+          "tone": "amber",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "id: u64 (8 B)", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "rc: Rc (16 B)", "state": "conflict"},
+            {"idx": 3, "term": 1, "cmd": "name (24 B)", "state": "conflict"},
+            {"idx": 4, "term": 1, "cmd": "buf (464 B)", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "Closure Env (2018)",
+          "role": "整结构体捕获",
+          "icon": "server",
+          "tone": "red",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "s.id (8 B)", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "s.rc (!Send)", "state": "conflict"},
+            {"idx": 3, "term": 1, "cmd": "s.name (24 B)", "state": "conflict"},
+            {"idx": 4, "term": 1, "cmd": "s.buf (464 B)", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "2018 整块捕获占用 512 B，使兄弟字段全部被借用/移走，且闭包因含 Rc 丧失 Send"
+    },
+    {
+      "label": "(b) Rust 2021+：enable_precise_capture(span) 仅按路径投影捕获 s.id（8 B，缩减 64.0× / -98.4%）",
+      "replicas": [
+        {
+          "label": "Struct s (512 B)",
+          "role": "未触碰字段自由",
+          "icon": "server",
+          "tone": "green",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "id: u64 (已拷贝)", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "rc: Rc (空闲)", "state": "empty"},
+            {"idx": 3, "term": 1, "cmd": "name (空闲)", "state": "empty"},
+            {"idx": 4, "term": 1, "cmd": "buf (可独立借用)", "state": "empty"}
+          ]
+        },
+        {
+          "label": "Closure Env (2021+)",
+          "role": "仅存 8 B 字段",
+          "icon": "crown",
+          "tone": "blue",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "s.id: u64 (8 B)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "闭包体积从 512 B 压至 8 B（4,096 B 结构体为 512.0×），但若原代码依赖 s 随闭包晚析构则需留意 Drop 时机变化"
+    }
+  ],
+  "note": "来源：RFC 2229、compiler/rustc_hir_typeck/src/upvar.rs @1.91.1 与 calc/04.py 闭包体积复算。"
+}

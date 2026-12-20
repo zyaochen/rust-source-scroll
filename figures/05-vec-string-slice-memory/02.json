@@ -1,0 +1,62 @@
+{
+  "type": "log_tape",
+  "title": "Vec、String 与胖指针切片的三层内存剖面",
+  "subtitle": "24 B 拥有型三元组、16 B 借用型胖指针与堆上已初始化/未初始化边界（64 位平台）",
+  "badge": "内存剖面",
+  "width": 1140,
+  "panels": [
+    {
+      "label": "(a) 栈上句柄对比：Vec<T>/String 占 24 B，&[T]/&str/Box<[T]> 占 16 B",
+      "replicas": [
+        {
+          "label": "Vec / String",
+          "role": "24 B 双生态位",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "ptr 8 B", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "cap 8 B", "state": "committed"},
+            {"idx": 3, "term": 16, "cmd": "len 8 B", "state": "committed"}
+          ]
+        },
+        {
+          "label": "&[T] / &str",
+          "role": "16 B 胖指针",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "ptr 8 B", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "len 8 B", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "Unique<u8> 非空 + UsizeNoHighBit（0..=isize::MAX）使 Option<Vec<T>> 保持 24 B，Option<&str> 保持 16 B"
+    },
+    {
+      "label": "(b) 堆上连续缓冲区：0..len 为有效元素，len..cap 为 MaybeUninit 空闲槽",
+      "replicas": [
+        {
+          "label": "Heap Buffer",
+          "role": "cap=8, len=5",
+          "icon": "server",
+          "tone": "teal",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "init[0]", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "init[1]", "state": "committed"},
+            {"idx": 3, "term": 2, "cmd": "init[2]", "state": "committed"},
+            {"idx": 4, "term": 3, "cmd": "init[3]", "state": "committed"},
+            {"idx": 5, "term": 4, "cmd": "init[4]", "state": "committed"},
+            {"idx": 6, "term": 5, "cmd": "uninit", "state": "uncommitted"},
+            {"idx": 7, "term": 6, "cmd": "uninit", "state": "uncommitted"},
+            {"idx": 8, "term": 7, "cmd": "uninit", "state": "uncommitted"}
+          ]
+        }
+      ],
+      "callout": "越界推进 set_len(8) 而不先写入 spare 槽，Drop 或 Read 会立即踩中未初始化内存（UB）"
+    }
+  ],
+  "note": "来源：library/alloc/src/raw_vec/mod.rs、library/alloc/src/vec/mod.rs @1.91.1"
+}

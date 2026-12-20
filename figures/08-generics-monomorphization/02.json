@@ -1,0 +1,29 @@
+{
+  "type": "spacetime",
+  "title": "单态化流水线：收集、分区与跨 CGU 复制",
+  "subtitle": "rustc_monomorphize 按 HIR 根发现 -> MIR 遍历 -> CGU 分区合并将泛型送入 LLVM",
+  "badge": "编译时序",
+  "width": 1120,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "hir", "label": "HIR 根收集", "role": "非泛型公开项", "tone": "slate", "icon": "server"},
+    {"id": "mir", "label": "MIR 图遍历", "role": "collector.rs", "tone": "blue", "icon": "clock"},
+    {"id": "cgu", "label": "CGU 分区合并", "role": "partitioning.rs", "tone": "amber", "icon": "server"},
+    {"id": "llvm", "label": "LLVM 后端", "role": "16/256 并行单元", "tone": "green", "icon": "crown"}
+  ],
+  "events": [
+    {"node": "mir", "t": 3.0, "kind": "dot", "label": "unsizing 强制展开全表方法", "tone": "red"},
+    {"node": "cgu", "t": 6.4, "kind": "dot", "label": "合并至 16 CGU (min=1800)", "tone": "amber"},
+    {"node": "llvm", "t": 9.2, "kind": "dot", "label": "单份 IR 最多复制 16 份", "tone": "red"}
+  ],
+  "messages": [
+    {"from": "hir", "to": "mir", "t1": 0.7, "t2": 1.9, "label": "collect_roots(Lazy/Eager)", "mono": true, "tone": "slate"},
+    {"from": "mir", "to": "mir", "t1": 2.1, "t2": 3.9, "label": "调用/函数指针/DropGlue/dyn", "tone": "blue"},
+    {"from": "mir", "to": "cgu", "t1": 4.4, "t2": 5.8, "label": "LocalCopy vs GloballyShared", "mono": true, "tone": "amber"},
+    {"from": "cgu", "to": "llvm", "t1": 7.0, "t2": 8.6, "label": "release(-O3) 关 share_generics", "mono": true, "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "cgu", "t": 5.0, "text": "优化构建下泛型与 #[inline] 默认 LocalCopy，每条引用 CGU 各持一份私有副本；增量默认 256 CGU，发布默认 16 CGU。", "side": "bottom", "tone": "amber"}
+  ],
+  "note": "来源：compiler/rustc_monomorphize/src/{collector,partitioning}.rs 与 rustc_session/src/{session,config}.rs @1.91.1。"
+}

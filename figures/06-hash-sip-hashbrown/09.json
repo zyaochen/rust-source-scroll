@@ -1,0 +1,28 @@
+{
+  "type": "spacetime",
+  "title": "稳定哈希同序反序列化放大探测链时序",
+  "subtitle": "无随机 FxHashSet 按原表桶序写出，serde 限容反序列化时前后半段撞入同一前缀触发超线性退化",
+  "badge": "事故时序",
+  "width": 1120,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "src", "label": "源 FxHashSet", "role": "16,777,216 桶 (60% 负载)", "tone": "slate", "icon": "server"},
+    {"id": "ser", "label": "bincode / serde", "role": "按桶序写出 + 限容提示", "tone": "amber", "icon": "clock"},
+    {"id": "dst", "label": "目标 FxHashSet", "role": "同确定性哈希逐倍扩容", "tone": "red", "icon": "crash"},
+    {"id": "fix", "label": "修复路径", "role": "预分配或随机种子", "tone": "green", "icon": "crown"}
+  ],
+  "events": [
+    {"node": "dst", "t": 5.8, "kind": "crash", "label": "前缀饱和 >100%：探测链激增 7.1x (40k) / 10M->80M 耗 5s->219s", "pos": "above", "tone": "red"},
+    {"node": "fix", "t": 9.0, "kind": "dot", "label": "恢复 O(n)（10M 仅 1.11 s）", "tone": "green"}
+  ],
+  "messages": [
+    {"from": "src", "to": "ser", "t1": 0.6, "t2": 1.8, "label": "iter() 产出递增 h1 & (N-1) 序列", "mono": true, "tone": "slate"},
+    {"from": "ser", "to": "dst", "t1": 2.0, "t2": 3.4, "label": "前半段填满新表 0..M-1（~60%）", "tone": "amber"},
+    {"from": "ser", "to": "dst", "t1": 3.6, "t2": 4.2, "label": "后半段低位回绕撞入已密前缀", "tone": "red"},
+    {"from": "dst", "to": "fix", "t1": 7.8, "t2": 8.8, "label": "with_capacity_and_hasher 或 RandomState", "mono": true, "tone": "green"}
+  ],
+  "callouts": [
+    {"node": "dst", "t": 5.8, "text": "根因三条件：同稳定哈希 + 目标表扩容 + 按源表迭代序输入；随机种子直接打散前缀聚集。", "side": "bottom", "tone": "red"}
+  ],
+  "note": "来源：rust-lang/rust#36481、More Stina (2022) 10M–80M 实测与 calc/06.py 同序重插模拟。"
+}

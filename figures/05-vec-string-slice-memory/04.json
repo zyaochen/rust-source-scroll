@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "Vec 2× 倍增与 Go 1.18 预分配对照",
+  "subtitle": "以推入 1,000,000 个 u64（7,812.5 KiB 载荷）与 10,000 个 u64 退化路径为基准（calc/05.py）",
+  "badge": "增长策略对照",
+  "width": 1140,
+  "name_col_width": 196,
+  "name_col_title": "增长策略",
+  "columns": ["100 万次 push 分配", "累计搬迁量", "终态容量与空闲率", "典型工程取舍"],
+  "rows": [
+    {
+      "name": "Vec::new() 2× 倍增",
+      "subtitle": "Rust 1.0～1.91.1",
+      "badge": "低拷贝",
+      "tone": "blue",
+      "cells": [
+        "19 次（起步 4）",
+        "1,048,572 元素（8.00 MiB）",
+        "1,048,576 槽（4.6%，最坏近 50.0%）",
+        "搬迁最少，无 GC 压力下吞吐高；需警惕 2^k+1 尖刺"
+      ]
+    },
+    {
+      "name": "Go 1.18 growslice",
+      "subtitle": "阈值 256 渐近 1.25×",
+      "badge": "低冗余",
+      "tone": "teal",
+      "cells": [
+        "40 次（起步 1）",
+        "4,106,106 元素（31.33 MiB）",
+        "1,032,660 槽（3.2%，渐近 ≤ 20.0%）",
+        "多付 3.9× 拷贝换更低尾冗余，减轻 GC 堆压"
+      ]
+    },
+    {
+      "name": "Vec::with_capacity(N)",
+      "subtitle": "精确预分配",
+      "badge": "首选路径",
+      "tone": "green",
+      "cells": [
+        "1 次",
+        "0 元素（0.00 MiB）",
+        "1,000,000 槽（0.0%）",
+        "已知上界或 size_hint 可信时彻底消除搬迁与空闲"
+      ]
+    },
+    {
+      "name": "循环 reserve_exact(1)",
+      "subtitle": "按需精确步进",
+      "badge": "反模式 O(N^2)",
+      "tone": "red",
+      "cells": [
+        "N=10,000 即达 10,000 次",
+        "49,995,000 元素（381.4 MiB）",
+        "0.0% 空闲但拷贝放大 3,052.2×",
+        "严防在热循环内反复调用 reserve_exact"
+      ]
+    }
+  ],
+  "note": "来源：calc/05.py 复算；library/alloc/src/raw_vec/mod.rs @1.91.1；Go 1.18 src/runtime/slice.go"
+}

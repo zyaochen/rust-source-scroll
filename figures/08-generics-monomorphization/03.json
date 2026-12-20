@@ -1,0 +1,65 @@
+{
+  "type": "log_tape",
+  "title": "泛型组合爆炸与非泛型内核瘦身剖面",
+  "subtitle": "同样承载 100 类处理器 × 12 组外层包装，全量单态化膨胀至 4,800 KiB，抽离非泛型内核压回 78 KiB",
+  "badge": "布局剖面",
+  "panels": [
+    {
+      "label": "(a) 全量单态化：每组 (Handler, Read, Format, Debug) 拷贝整份 4.0 KiB 代码体",
+      "replicas": [
+        {
+          "label": "Mono M=1",
+          "role": "100 实例 = 400.0 KiB",
+          "icon": "server",
+          "tone": "amber",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "H1<Slice> 4K", "state": "uncommitted"},
+            {"idx": 2, "term": 1, "cmd": "H2<Slice> 4K", "state": "uncommitted"},
+            {"idx": 3, "term": 1, "cmd": "... x100", "state": "uncommitted"}
+          ]
+        },
+        {
+          "label": "Mono M=12",
+          "role": "1,200 实例 = 4,800.0 KiB",
+          "icon": "server",
+          "tone": "red",
+          "entries": [
+            {"idx": 1, "term": 12, "cmd": "H1<Zstd,Txt,Dbg>", "state": "conflict"},
+            {"idx": 2, "term": 12, "cmd": "H1<Flate,Bin,Rel>", "state": "conflict"},
+            {"idx": 3, "term": 12, "cmd": "... x1,200 = 4.69M", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "3 Read × 2 Deserializer × 2 Debug = 12 倍放大；12 份热副本占 48.0 KiB，超 32 KiB L1i 达 150.0%"
+    },
+    {
+      "label": "(b) 外层 64 B 薄泛型壳 + 非泛型内核（RawVecInner / &mut dyn Read 范式）",
+      "replicas": [
+        {
+          "label": "Thin Shim",
+          "role": "仅传 Layout / &mut dyn",
+          "icon": "crown",
+          "tone": "blue",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "shim<T1> 64B", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "shim<T2> 64B", "state": "committed"},
+            {"idx": 3, "term": 1, "cmd": "shim<T100> 64B", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Shared Core",
+          "role": "唯一 3.0 KiB 内核",
+          "icon": "server",
+          "tone": "green",
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "grow_one(layout)", "state": "committed"},
+            {"idx": 2, "term": 0, "cmd": "parse(&mut dyn)", "state": "committed"},
+            {"idx": 3, "term": 0, "cmd": "M=1 总计 9.2 KiB", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "M=1 从 400.0 KiB 压至 9.2 KiB（-97.7%）；12 活跃类型热工作集仅 3.75 KiB（占 32 KiB L1i 的 11.7%）"
+    }
+  ],
+  "note": "来源：library/alloc/src/raw_vec/mod.rs @1.91.1 与 calc/08.py 输出。"
+}

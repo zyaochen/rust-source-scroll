@@ -1,0 +1,23 @@
+{
+  "type": "decision_tree",
+  "title": "升级 Rust 2024 与 resolver v3 决策树：先分库与应用，再看 MSRV",
+  "subtitle": "Edition 在编译期跨代无缝互操作，真正需要协调的是 Cargo 工具链下限与下游消费者 MSRV",
+  "badge": "升级决策",
+  "width": 1160,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "待升级仓库是受控应用二进制，还是公开 crates.io 库？"},
+    {"id": "o_app", "kind": "recommend", "label": "直接升 edition = 2024 + 提交 Cargo.lock", "detail": "先将 CI 与开发机统一到 Rust >= 1.85（用 rust-toolchain.toml 锁定），跑 cargo fix --edition 并审计语义 diff", "tone": "green"},
+    {"id": "q2", "kind": "question", "label": "公开库是否允许将 MSRV 一次性提至 Rust >= 1.85？"},
+    {"id": "o_lib24", "kind": "recommend", "label": "在主版本或公告窗口升级 2024", "detail": "同步填写 rust-version = 1.85 并随发版公告提示，下游开启 resolver = 3 可自动回退", "tone": "blue"},
+    {"id": "o_lib21", "kind": "recommend", "label": "暂留 edition = 2021，前置开启兼容 lint", "detail": "在 2021 下启用 #![warn(unsafe_op_in_unsafe_fn)] 与 #[unsafe(no_mangle)]，平滑消化技术债而不破下游 MSRV", "tone": "amber"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：补丁版本静默升 2024 且不查虚拟 workspace resolver", "detail": "既会击穿无锁旧 Cargo（pingora#785 / formats#1684），也会因虚拟 workspace 忽略成员 resolver 导致本地与 CI 解析分叉", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_app", "label": "内部服务 / 二进制", "tone": "green"},
+    {"from": "q1", "to": "q2", "label": "公开库 / 共享底座", "tone": "blue"},
+    {"from": "q2", "to": "o_lib24", "label": "允许 MSRV >= 1.85", "tone": "blue"},
+    {"from": "q2", "to": "o_lib21", "label": "须兼容 < 1.85 用户", "tone": "amber"},
+    {"from": "o_lib24", "to": "warn", "label": "常见踩坑", "tone": "red"}
+  ],
+  "note": "来源：Edition Guide、Cargo Reference resolver 章节、cloudflare/pingora#785 与 RustCrypto/formats#1684。"
+}

@@ -1,0 +1,57 @@
+{
+  "type": "log_tape",
+  "title": "RawTable 单指针双向内存布局与控制字节镜像",
+  "subtitle": "ctrl 指针立于数据槽与控制数组交界：数据向左负偏移、Tag 向右正偏移，尾部镜像 16 B 消除回绕分支",
+  "badge": "内存剖面",
+  "panels": [
+    {
+      "label": "(a) 栈头 48 B（RawTableInner 32 B + RandomState 16 B），空表堆占 0 B",
+      "replicas": [
+        {
+          "label": "HashMap 栈头",
+          "role": "64 位共 48 B",
+          "icon": "crown",
+          "tone": "blue",
+          "entries": [
+            {"idx": 0, "term": 8, "cmd": "bucket_mask: 8B", "state": "committed"},
+            {"idx": 1, "term": 8, "cmd": "ctrl: NonNull", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "growth_left: 8B", "state": "committed"},
+            {"idx": 3, "term": 8, "cmd": "items: 8B", "state": "committed"},
+            {"idx": 4, "term": 16, "cmd": "RandomState 16B", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "HashMap::new() 让 ctrl 指向静态对齐的 Group::static_empty()，首次 insert 前零堆分配"
+    },
+    {
+      "label": "(b) 堆上单块连续分配（以 x86_64 SSE2 WIDTH=16、buckets=N 为例，ctrl 指向 C0）",
+      "replicas": [
+        {
+          "label": "数据区 (负偏移)",
+          "role": "ctrl.sub(i+1)",
+          "icon": "server",
+          "tone": "green",
+          "entries": [
+            {"idx": 0, "term": 0, "cmd": "[Align Pad]", "state": "empty"},
+            {"idx": 1, "term": 1, "cmd": "Bucket[N-1]", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "... T_1 ...", "state": "committed"},
+            {"idx": 3, "term": 3, "cmd": "Bucket[0] T_0", "state": "committed"}
+          ]
+        },
+        {
+          "label": "控制区 (正偏移)",
+          "role": "ctrl.add(i)",
+          "icon": "server",
+          "tone": "amber",
+          "entries": [
+            {"idx": 0, "term": 0, "cmd": "C[0] <- ctrl", "state": "committed"},
+            {"idx": 1, "term": 1, "cmd": "C[1]..C[N-1]", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "镜像 C[0..15]", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "总字节 = ctrl_offset + N + 16；16,384 桶 (u64,u64) 仅占 278,544 B（272.0 KiB），较 8 B 哈希旧表省 29.2%"
+    }
+  ],
+  "note": "来源：hashbrown v0.15.5 src/raw/mod.rs::RawTableInner 与 calculate_layout_for，数字经 calc/06.py 复算。"
+}

@@ -1,0 +1,48 @@
+{
+  "type": "log_tape",
+  "title": "UTF-8 编码、16 B SWAR 校验与字符边界",
+  "subtitle": "Rust 1.91.1 run_utf8_validation 双字快路径与 floor_char_boundary 最多回退 3 B 定位边界",
+  "badge": "UTF-8 纸带",
+  "width": 1140,
+  "panels": [
+    {
+      "label": "(a) 纯 ASCII 区间：64 位一次取 2 个 usize（16 B）与 0x80 掩码按位与，循环减至 1/16",
+      "replicas": [
+        {
+          "label": "SWAR 快路径",
+          "role": "16 B/轮",
+          "icon": "crown",
+          "tone": "green",
+          "commit_idx": 3,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "w0 ASCII", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "w1 ASCII", "state": "committed"},
+            {"idx": 3, "term": 16, "cmd": "w2 ASCII", "state": "committed"},
+            {"idx": 4, "term": 24, "cmd": "w3 非ASCII", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "4,096 B 纯 ASCII 仅 256 轮双字检查；命中高位 1 立即回落 RFC 3629 字节状态机"
+    },
+    {
+      "label": "(b) 多字节中文 + ASCII（\"中A\" = 4 B）：按字节切片落入续字节 10xxxxxx 会触发 panic",
+      "replicas": [
+        {
+          "label": "UTF-8 字节",
+          "role": "len=4, 2字",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 1, "term": 0, "cmd": "0xE4 边界", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "0xB8 续字节", "state": "conflict"},
+            {"idx": 3, "term": 2, "cmd": "0xAD 续字节", "state": "conflict"},
+            {"idx": 4, "term": 3, "cmd": "0x41 'A'", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "byte as i8 >= -64 判定边界；Rust 1.91 floor_char_boundary(2) 最多回退 3 B 返 0，安全截断不 panic"
+    }
+  ],
+  "note": "来源：library/core/src/str/validations.rs、library/core/src/str/mod.rs @1.91.1；calc/05.py"
+}

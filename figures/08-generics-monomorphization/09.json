@@ -1,0 +1,25 @@
+{
+  "type": "decision_tree",
+  "title": "静态分派与动态分派选型三问决策树",
+  "subtitle": "先判异构扩展与异步约束，再用单次调用耗时与 L1i 体积定静态或动态边界",
+  "badge": "选型决策",
+  "width": 1140,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "是否需异构集合（如 Vec<Box<dyn>>）或对下游开放插件扩展？"},
+    {"id": "o_dyn", "kind": "recommend", "label": "选用 dyn Trait（必要时配 async-trait）", "detail": "16 B 胖指针切断编译传染，Rust 1.86+ 可直接上转超类与 dyn Any", "tone": "teal"},
+    {"id": "q2", "kind": "question", "label": "单次调用体耗时 >= 1 us 或位于 32 KiB 缓冲 I/O 边界？"},
+    {"id": "o_momo", "kind": "recommend", "label": "外层泛型薄壳 + &mut dyn / 非泛型内核", "detail": "虚表 +2.0 ns 占比仅 0.2%，同时把组合爆炸代码压降 >97%", "tone": "green"},
+    {"id": "q3", "kind": "question", "label": "是否属于百万次/s 紧循环且函数体精炼（<=50 行）？"},
+    {"id": "o_mono", "kind": "recommend", "label": "保留静态泛型 / impl Trait（慎加 inline）", "detail": "解锁常量折叠与自动向量化，用 cargo llvm-lines 盯紧前 10 大函数", "tone": "blue"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：百行泛型大函数叠加 #[inline(always)]", "detail": "触发 CGU LocalCopy 复制与 L1i 抖动，曾致编译 4x、体积 3x", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "o_dyn", "label": "是（开放异构）", "tone": "teal"},
+    {"from": "q1", "to": "q2", "label": "否（类型封闭或静态）", "tone": "blue"},
+    {"from": "q2", "to": "o_momo", "label": "是（开销可忽略）", "tone": "green"},
+    {"from": "q2", "to": "q3", "label": "否（纳秒级热路径）", "tone": "blue"},
+    {"from": "q3", "to": "o_mono", "label": "是（热路径特化）", "tone": "blue"},
+    {"from": "q3", "to": "warn", "label": "滥用强内联警示", "tone": "red"}
+  ],
+  "note": "来源：calc/08.py 稀释模型、nickb.dev (2023) 与 Rust Performance Book。"
+}

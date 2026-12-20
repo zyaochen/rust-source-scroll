@@ -1,0 +1,38 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "Tag 8 位编码与三架构 SIMD 并行匹配边界",
+  "subtitle": "最高位区分满槽与特殊槽，x86_64 一次扫 16 B、AArch64 与 64 位通用回退一次扫 8 B",
+  "badge": "位码拓扑",
+  "body_height": 470,
+  "nodes": [
+    {"id": "h", "label": "64 位 Hash", "tag": "低位 h1 / 高 7 位 h2", "angle": -90, "tone": "purple", "icon": "crown"},
+    {"id": "tag", "label": "Tag(u8)", "tag": "FULL 0xxx / EMPTY FF / DEL 80", "angle": -18, "tone": "blue", "icon": "server"},
+    {"id": "sse", "label": "x86_64 SSE2", "tag": "WIDTH=16 (__m128i)", "angle": 54, "tone": "green", "icon": "server"},
+    {"id": "neon", "label": "AArch64 NEON", "tag": "WIDTH=8 (uint8x8_t)", "angle": 126, "tone": "teal", "icon": "server"},
+    {"id": "swar", "label": "Generic SWAR", "tag": "WIDTH=8 (u64) / 4 (u32)", "angle": 198, "tone": "amber", "icon": "server"}
+  ],
+  "groups": [
+    {"label": "控制位编码核心", "members": ["h", "tag"], "tone": "blue"},
+    {"label": "硬件并行匹配层", "members": ["sse", "neon", "swar"], "tone": "green"}
+  ],
+  "edges": [
+    {"from": "h", "to": "tag", "label": "高 7 位 -> 0x00..0x7F", "tone": "purple", "curve": 12},
+    {"from": "tag", "to": "sse", "label": "cmpeq_epi8 + movemask", "tone": "green", "curve": 14},
+    {"from": "tag", "to": "neon", "label": "vceq_u8 + vget_lane", "tone": "teal", "curve": -12},
+    {"from": "tag", "to": "swar", "label": "位运算 haszero（<1% 假阳）", "tone": "amber", "dashed": true, "curve": 16}
+  ],
+  "side_notes": [
+    {
+      "title": "与 Abseil C++ 差异",
+      "text": "hashbrown 取 hash 高 7 位作 h2、低位作 h1，防 FxHash 低位聚集污染 7 位指纹；过滤 99.2% 无关键，仅 0.8% 回源 Eq。",
+      "tone": "blue"
+    },
+    {
+      "title": "NEON 为何选 8 B",
+      "text": "AArch64 无类似 x86 movemask 的单指令 16 位掩码提取，用 64 位 uint8x8_t 直转 u64 掩码（步距 8 位）延时更低。",
+      "tone": "teal"
+    }
+  ],
+  "note": "来源：hashbrown v0.15.5 src/control/tag.rs、group/sse2.rs、group/neon.rs 与 group/generic.rs。"
+}

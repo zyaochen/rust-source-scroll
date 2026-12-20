@@ -1,0 +1,32 @@
+{
+  "type": "spacetime",
+  "title": "push 搬迁、clone_from 复用与收缩时序",
+  "subtitle": "对比默认扩容触发 realloc 失效旧指针、clone_from 原地覆写复用与 shrink_to 释放峰值水位",
+  "badge": "堆操作时序",
+  "width": 1100,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "caller", "label": "业务调用方", "role": "持有 Vec<T>", "tone": "blue", "icon": "server"},
+    {"id": "raw", "label": "RawVecInner", "role": "管理 ptr / cap", "tone": "teal", "icon": "clock"},
+    {"id": "alloc", "label": "GlobalAlloc", "role": "malloc / realloc", "tone": "amber", "icon": "server"},
+    {"id": "heap", "label": "堆内存页", "role": "物理地址块", "tone": "green", "icon": "crown"}
+  ],
+  "events": [
+    {"node": "raw", "t": 1.6, "kind": "dot", "label": "cap: 0 -> 8", "tone": "blue"},
+    {"node": "heap", "t": 4.2, "kind": "crash", "label": "旧 ptr 失效（搬迁）", "tone": "red"},
+    {"node": "raw", "t": 6.8, "kind": "dot", "label": "clone_from 0 次 alloc", "tone": "green"},
+    {"node": "heap", "t": 9.3, "kind": "dot", "label": "shrink_to 回落水位", "tone": "teal"}
+  ],
+  "messages": [
+    {"from": "caller", "to": "raw", "t1": 0.6, "t2": 1.4, "label": "push() [len==cap==0]", "mono": true, "tone": "blue"},
+    {"from": "raw", "to": "alloc", "t1": 1.8, "t2": 2.6, "label": "allocate(8 B)", "mono": true, "tone": "amber"},
+    {"from": "caller", "to": "raw", "t1": 3.0, "t2": 3.6, "label": "第 9 次 push -> grow_one", "mono": true, "tone": "red"},
+    {"from": "raw", "to": "heap", "t1": 3.6, "t2": 4.4, "label": "realloc(8 -> 16 B) 拷旧数据", "mono": true, "tone": "red"},
+    {"from": "caller", "to": "raw", "t1": 5.5, "t2": 6.6, "label": "dst.clone_from(&src) 复用 cap", "mono": true, "tone": "green"},
+    {"from": "caller", "to": "alloc", "t1": 8.0, "t2": 9.1, "label": "clear() + shrink_to(64 KiB)", "mono": true, "tone": "teal", "dashed": true}
+  ],
+  "callouts": [
+    {"node": "alloc", "t": 8.5, "text": "shrink_to_fit 属尽力而为：cap==0 直接 dealloc，非 0 交由 allocator::shrink，OS 未必立刻降 RSS。", "side": "bottom", "tone": "amber"}
+  ],
+  "note": "来源：library/alloc/src/raw_vec/mod.rs、library/alloc/src/slice.rs @1.91.1"
+}

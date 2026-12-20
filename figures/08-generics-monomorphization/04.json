@@ -1,0 +1,56 @@
+{
+  "type": "log_tape",
+  "title": "胖指针与 vtable 布局：零成本首超类与多继承",
+  "subtitle": "64 位平台 &dyn Trait 占 16 B；vtable 前 3 字固定为 DSA 头，次超类经 TraitVPtr 一跳上转",
+  "badge": "vtable 剖面",
+  "panels": [
+    {
+      "label": "(a) 16 B 胖指针与单继承链 D -> C -> B -> A（无 TraitVPtr，88 B）",
+      "replicas": [
+        {
+          "label": "&dyn D",
+          "role": "16 B 胖指针",
+          "icon": "crown",
+          "tone": "blue",
+          "entries": [
+            {"idx": 0, "term": 8, "cmd": "data_ptr (8B)", "state": "committed"},
+            {"idx": 1, "term": 8, "cmd": "vtable_ptr (8B)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "VTable<T, D>",
+          "role": "3 字头 + 8 方法 = 88 B",
+          "icon": "server",
+          "tone": "green",
+          "entries": [
+            {"idx": 0, "term": 0, "cmd": "drop_in_place", "state": "committed"},
+            {"idx": 1, "term": 8, "cmd": "size (8B)", "state": "committed"},
+            {"idx": 2, "term": 16, "cmd": "align (8B)", "state": "committed"},
+            {"idx": 3, "term": 24, "cmd": "A..B..C..D 方法", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "首直接超类整表作为前缀嵌入，D 上转 C/B/A 无需改写 vtable_ptr（0 指令开销）；!needs_drop 时槽 0 为 null"
+    },
+    {
+      "label": "(b) 菱形继承 D -> (B, C) -> A：C 表独立，D 槽嵌入 C-vptr（96 B）",
+      "replicas": [
+        {
+          "label": "VTable<T, D>",
+          "role": "3 头 + 8 方法 + 1 vptr = 96 B",
+          "icon": "server",
+          "tone": "amber",
+          "entries": [
+            {"idx": 0, "term": 0, "cmd": "DSA (24B)", "state": "committed"},
+            {"idx": 3, "term": 24, "cmd": "A + B 方法", "state": "committed"},
+            {"idx": 7, "term": 56, "cmd": "C 方法", "state": "uncommitted"},
+            {"idx": 9, "term": 72, "cmd": "C-vptr (8B)", "state": "conflict"},
+            {"idx": 10, "term": 80, "cmd": "D 自身方法", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "Rust 1.86 起 dyn D -> dyn C 从 C-vptr 读一次新虚表指针；DynMetadata::eq 跨 CGU 不可靠（可能重复或去重）"
+    }
+  ],
+  "note": "来源：compiler/rustc_middle/src/ty/vtable.rs、rustc_trait_selection/src/traits/vtable.rs @1.91.1 与 calc/08.py。"
+}

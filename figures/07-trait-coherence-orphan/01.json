@@ -1,0 +1,61 @@
+{
+  "type": "evolution_chain",
+  "title": "Rust Coherence 十年演进：从 RFC 1023 到新求解器",
+  "subtitle": "在下游灵活性、上游 SemVer 演进空间与跨 Crate 健全性之间四次再平衡",
+  "badge": "演进链",
+  "cols": 4,
+  "steps": [
+    {
+      "era": "Rust 1.0 (2015)",
+      "title": "RFC 1023 孤儿规则",
+      "problem": "早期孤儿规则过宽，上游加 impl 极易破坏下游",
+      "breakthrough": "收紧本地类型构造器、限制负向推理并引入 #[fundamental]",
+      "new_pain": "连 impl<T> From<Local<T>> for Vec<T> 也被拦截",
+      "tone": "slate"
+    },
+    {
+      "era": "Rust 1.41 (2020)",
+      "title": "RFC 2451 放宽覆盖参数",
+      "problem": "组合式标准库转换被 1.0 规则误伤",
+      "breakthrough": "允许本地类型前出现已覆盖泛型参数（Foreign<T>）",
+      "new_pain": "关联类型投影被误当覆盖器，潜伏 #99554 漏洞",
+      "tone": "amber"
+    },
+    {
+      "era": "Rust 1.80 (2024)",
+      "title": "投影警告与双轨兼容",
+      "problem": "投影内裸参数可绕过孤儿规则导致跨 Crate 冲突",
+      "breakthrough": "PR #117164 落地 Proper/Compat 双模式与 future-incompat 警告",
+      "new_pain": "旧 trait 求解器缓存不严谨，边界重叠判定存盲区",
+      "tone": "teal"
+    },
+    {
+      "era": "Rust 1.84–1.91.1",
+      "title": "新求解器接管 Coherence",
+      "problem": "旧求解器难以统一证明负向与递归重叠关系",
+      "breakthrough": "1.84 启用 next-solver 查 coherence；1.86 稳定 Trait Upcasting",
+      "new_pain": "1.84.1 紧急修复增量误报；specialization 仍在 Nightly",
+      "tone": "blue"
+    }
+  ],
+  "branches": [
+    {
+      "title": "负向实现路线（#68318）",
+      "detail": "core 已用 !DerefMut / !Clone 封堵 Pin 漏洞，with_negative_coherence 仍在 Nightly",
+      "tone": "purple"
+    },
+    {
+      "title": "特化图路线（RFC 1210）",
+      "detail": "specialization_graph 支撑标准库内部特化，min_specialization 等待生命周期健全化",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心取舍",
+      "text": "Coherence 本质是上游演进权与下游实现权的零和博弈；每一次规则放宽都以收窄另一端 SemVer 承诺为代价。来源：RFC 1023 / RFC 2451 / Rust 1.84–1.86 发布公告。",
+      "tone": "amber"
+    }
+  ],
+  "note": "RS-07 导读：Rust 1.0 至 1.91.1 Coherence、孤儿规则与 Trait 求解器四代演进。"
+}

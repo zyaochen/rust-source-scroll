@@ -1,0 +1,73 @@
+{
+  "type": "matrix_diff",
+  "title": "绕行孤儿规则与跨语言接口方案横向对照",
+  "subtitle": "比较四种 Rust 工程绕行手段与 Go 隐式接口在内存开销、人体工学与 SemVer 边界上的取舍",
+  "badge": "方案矩阵",
+  "width": 1140,
+  "name_col_width": 184,
+  "name_col_title": "模式 / 机制",
+  "columns": ["内存与 ABI 代价", "满足孤儿规则方式", "上游 SemVer 风险", "典型适用场景"],
+  "rows": [
+    {
+      "name": "Newtype 封装",
+      "subtitle": "#[repr(transparent)]",
+      "badge": "零开销首选",
+      "tone": "green",
+      "cells": [
+        "0 B 额外开销（24 B Vec 仍 24 B）",
+        "把外部类型包成本地名义 struct",
+        "完全免疫上游新增冲突 impl",
+        "为外部容器实现 Display / Serialize"
+      ]
+    },
+    {
+      "name": "Extension Trait",
+      "subtitle": "本地扩展特征",
+      "badge": "零包裹调用",
+      "tone": "blue",
+      "cells": [
+        "0 B 运行期开销，需显式 use 导入",
+        "把 Trait 本身定义在当前 Crate",
+        "上游加同名方法时需消歧调用",
+        "itertools / futures 风格方法扩展"
+      ]
+    },
+    {
+      "name": "反转参数位",
+      "subtitle": "Local 置入 Self/前置",
+      "badge": "库设计期",
+      "tone": "teal",
+      "cells": [
+        "0 B 开销，仅改变泛型签名顺序",
+        "让本地类型先于未覆盖参数出现",
+        "避免强依赖 projection 兼容回落",
+        "Diesel DB: HasSqlType<T> 架构"
+      ]
+    },
+    {
+      "name": "Sealed Trait",
+      "subtitle": "私有超特征封口",
+      "badge": "演进锁死",
+      "tone": "purple",
+      "cells": [
+        "0 B 开销，仅增加私有 mod::Sealed",
+        "封禁下游外部 impl 保留演进权",
+        "上游后续可安全新增默认/必选方法",
+        "标准库与公共 SDK 内部稳定契约"
+      ]
+    },
+    {
+      "name": "Go 隐式接口",
+      "subtitle": "对比 GS-07 itab",
+      "badge": "结构子类型",
+      "tone": "amber",
+      "cells": [
+        "16 B iface + 运行期 itab 哈希缓存",
+        "无孤儿规则（方法集按结构自动满足）",
+        "缺编译期全局唯一 impl 与关联类型",
+        "解耦依赖图，不追求零成本静态单态"
+      ]
+    }
+  ],
+  "note": "RS-07 第 4 章：四种 Rust 绕行孤儿规则模式与 Go 隐式接口机制横向对照（来源：calc/07.py & RFC 2451）。"
+}

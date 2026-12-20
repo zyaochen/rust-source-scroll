@@ -1,0 +1,61 @@
+{
+  "type": "matrix_diff",
+  "title": "Coherence 四类经典故障根因与编译器防线对照",
+  "subtitle": "汇总三起 Rust 公开故障与一起工作区 SemVer 推演，标出触发路径、源码防线与工程门禁",
+  "badge": "故障复盘",
+  "width": 1220,
+  "name_col_width": 188,
+  "name_col_title": "故障事件",
+  "columns": ["触发机制", "暴露症状 / 影响", "编译器 / 标准库防线", "业务侧门禁"],
+  "rows": [
+    {
+      "name": "Pin 健全性击穿",
+      "subtitle": "rust#66544 (2019)",
+      "badge": "公开事故",
+      "tone": "red",
+      "cells": [
+        "#[fundamental] &T/&mut T 允许下游 impl DerefMut / Clone",
+        "100% 安全 Rust 绕过 Pin 不可移动契约致 UAF",
+        "core 加 !DerefMut for &T 与 !Clone for &mut T",
+        "审计 unsafe 不变量是否假定外部类型未实现某 Trait"
+      ]
+    },
+    {
+      "name": "1.84 新求解器回归",
+      "subtitle": "Rust 1.84.0->1.84.1",
+      "badge": "公开事故",
+      "tone": "amber",
+      "cells": [
+        "递归 auto-trait 环路爆炸 + 增量查询依赖边界遗漏",
+        "CI 挂起、nalgebra 卡死；1.84.0 增量误报重叠",
+        "循环缓存修复 + Rust 1.84.1（21 天后）紧急发版",
+        "升级 rustc 在 CI 双跑全量与增量构建基线"
+      ]
+    },
+    {
+      "name": "投影孤儿漏洞",
+      "subtitle": "rust#99554 / #124559",
+      "badge": "公开事故",
+      "tone": "purple",
+      "cells": [
+        "把 <T as Tr>::Out 投影错当覆盖泛型参数的构造器",
+        "理论上可跨 Crate 造冲突 impl；直接封禁冲击 diesel",
+        "Rust 1.80 起 Proper/Compat 双模式 + future-incompat lint",
+        "CI 开启投影孤儿 lint deny 并清零告警"
+      ]
+    },
+    {
+      "name": "次版本加 Blanket",
+      "subtitle": "示意推演 (calc/07.py)",
+      "badge": "SemVer 雪崩",
+      "tone": "blue",
+      "cells": [
+        "上游 0.2.1 新增 impl<T: Serialize> WireCodec for T",
+        "12 个下游服务爆 E0119；重叠核验对 806->1010 (+25.3%)",
+        "RFC 1105 / RFC 2451 明确列为 Major 破坏性变更",
+        "发布前跑 cargo-semver-checks 拦截非主版本 blanket impl"
+      ]
+    }
+  ],
+  "note": "RS-07 第 5 章：三起公开故障与一起 SemVer 推演的根因、编译器防线与工程门禁矩阵。"
+}

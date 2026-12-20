@@ -1,0 +1,61 @@
+{
+  "type": "evolution_chain",
+  "title": "Rust HashMap 四代演进：从 SipHash-2-4 到 hashbrown",
+  "subtitle": "从 2011 跨生态 HashDoS 防御起步，每代提速都在安全、体积与 SIMD 并行间重算平衡",
+  "badge": "演进链",
+  "cols": 2,
+  "steps": [
+    {
+      "era": "Rust 1.0 (2015)",
+      "title": "SipHash-2-4 + Robin Hood 表",
+      "problem": "28C3 披露非随机哈希表可被数 MB POST 打满单核",
+      "breakthrough": "默认 128 位随机种子 SipHash-2-4，且开放寻址免链表",
+      "new_pain": "每槽存 8 B 完整哈希，且 8 B 键需跑 8 轮 SipRound",
+      "tone": "slate"
+    },
+    {
+      "era": "Rust 1.13 (2016)",
+      "title": "切 SipHash-1-3 与 RandomState 递进",
+      "problem": "SipHash-2-4 短键成本偏高；#36481 暴露同序合并 100 倍放大",
+      "breakthrough": "改默认 SipHash-1-3（u64 省 37.5% 轮数），每表 k0 加 1",
+      "new_pain": "表结构仍是每桶 8 B 哈希元数据的线性探测",
+      "tone": "amber"
+    },
+    {
+      "era": "Rust 1.36 (2019)",
+      "title": "hashbrown SwissTable 进驻 std",
+      "problem": "Robin Hood 元数据占 29.2% 冗余内存，单次仅扫 1 槽",
+      "breakthrough": "1 B Tag 控制字节 + SSE2 并行 16 槽 + 87.5% 负载",
+      "new_pain": "RawTable 暴露不安全底层；std 外用户易误用无随机哈希",
+      "tone": "blue"
+    },
+    {
+      "era": "Rust 1.76–1.91.1 (2024–2025)",
+      "title": "hashbrown 0.15.5 + 顶层导出与多键可变借用",
+      "problem": "RawTable 难演进；多键可变借用需绕 unsafe",
+      "breakthrough": "1.76 导出 std::hash::RandomState；1.86 稳 get_disjoint_mut；0.15 推 HashTable",
+      "new_pain": "独立 crate 默认换 foldhash，公网混用仍须辨明 DoS 边界",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "std 稳态默认路线",
+      "detail": "固定绑定 SipHash-1-3 + RandomState，公网不可信输入开箱抗 HashDoS",
+      "tone": "blue"
+    },
+    {
+      "title": "受控环境极限吞吐路线",
+      "detail": "显式切换 foldhash / aHash / rustc-hash，严守预分配与边界隔离",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "版本勘误便签",
+      "text": "hashbrown 在 Rust 1.36（PR #58623）即进入 std；Rust 1.76 仅将 DefaultHasher 与 RandomState 导出到 std::hash。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：Rust 1.13 / 1.36 / 1.76 / 1.86 Release Notes、PR #33940、PR #58623 与 Rust 1.91.1 Cargo.lock（hashbrown 0.15.5）。"
+}

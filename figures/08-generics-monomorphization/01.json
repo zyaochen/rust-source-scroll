@@ -1,0 +1,53 @@
+{
+  "type": "evolution_chain",
+  "title": "Rust 泛型与分派十年演进：从单态化到上转",
+  "subtitle": "在「编译慢 + 二进制大」与「运行慢 + 装箱税」之间，Rust 1.0 至 1.91.1 逐步补齐静态与动态拼图",
+  "badge": "演进链",
+  "cols": 3,
+  "steps": [
+    {
+      "era": "Rust 1.0 – 1.26",
+      "title": "单态化基线与 impl Trait",
+      "problem": "零成本泛型要求编译期按类型展开，闭包与迭代器返回类型难以手写",
+      "breakthrough": "1.0 确立单态化 + dyn 虚表双轨；1.26 稳定参数与返回位 impl Trait",
+      "new_pain": "trait 方法与异步特征无法返回不透明类型，数组长度泛型缺失",
+      "tone": "slate"
+    },
+    {
+      "era": "Rust 1.51 – 1.75",
+      "title": "常量泛型与 AFIT / RPITIT",
+      "problem": "定长数组需手写 32 份 impl；async trait 依赖堆装箱宏",
+      "breakthrough": "1.51 稳定 min_const_generics；1.75 稳定 AFIT 与 RPITIT",
+      "new_pain": "AFIT 不满足 dyn 兼容，动态分派与 Send 约束仍有缺口",
+      "tone": "blue"
+    },
+    {
+      "era": "Rust 1.84 – 1.91",
+      "title": "dyn 兼容正名与 Trait 上转",
+      "problem": "「对象安全」易混内存安全；dyn 子特征无法直接转为父特征或 Any",
+      "breakthrough": "1.84 正名 dyn compatibility；1.86 稳定 trait upcasting；1.91 移除了实验性 polymorphize",
+      "new_pain": "高阶别名与不合法裸指针 vtable 不变量需 Miri 严守",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "静态特化路线（泛型 / impl Trait）",
+      "detail": "按具体类型生成特化机器码并开启内联，热循环零虚表跳，代价是跨 crate 重复代码生成",
+      "tone": "blue"
+    },
+    {
+      "title": "动态擦除路线（dyn Trait + 非泛型内核）",
+      "detail": "16 B 胖指针 + 静态 vtable 斩断笛卡尔组合爆炸，1.86 起首超类上转零开销",
+      "tone": "teal"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "泛型三难抉择（Russ Cox 2009）",
+      "text": "程序员慢（C）、编译器慢且二进制膨胀（C++/Rust 单态化）、运行时慢（Java/Go 接口装箱），三者只能让出其一。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：Rust 1.51/1.75/1.84/1.86 发布公告、RFC 3185/3425、lang-team#286 与 compiler-team#810。"
+}
