@@ -18,7 +18,7 @@
 - **嵌入式与百万级图可用 `TakeCell` 或 `GhostCell` 摆脱 `RefCell` 开销**：Tock OS（PLOS 2015 → APSys 2017 → SOSP 2017）在 64 KiB SRAM 无 MMU Cortex-M4 上改用零 `unsafe` `TakeCell<'a, T>`，64 组胶囊状态仅 1.0 KiB（1.6% SRAM），较全量 `RefCell`（1.8 KiB）省去 75.0% 增幅 [[23]](https://tockos.org/papers/)[[24]](https://docs.tockos.org/tock_cells/)。`GhostCell`（ICFP 2021）用品牌令牌将每节点开销压至 0 B，100 万 `u64` 节点省 7.6 MiB [[25]](https://plv.mpi-sws.org/rustbelt/ghostcell/)。
 - **手写替代 `Cell` 与回调重入构成最高发线上故障**：无追踪定制 `Cell` 造出双重 `&mut`（`actix-service` `RUSTSEC-2020-0046`） [[26]](https://rustsec.org/advisories/RUSTSEC-2020-0046.html)；惰性 panic 误用 `unreachable_unchecked` 触发 UB（`once_cell` `RUSTSEC-2019-0017`） [[27]](https://rustsec.org/advisories/RUSTSEC-2019-0017.html)；持 `RefMut` 调外部回调反复崩溃（Deno `#25515`、Winit `#1476`） [[28]](https://github.com/denoland/deno/issues/25515)[[29]](https://github.com/rust-windowing/winit/issues/1476)。
 
-沿着「结构、时序、成本、演进」四维，本篇落在单线程与一次写内部可变性层：剖析七大原语的结构布局与状态机时序，以 `calc/15.py` 复算 64/32 位体积放大、niche 与死锁耗时，并串起 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[4]](https://github.com/sunface/rust-course) 与 Rustonomicon [[2]](https://doc.rust-lang.org/nomicon/aliasing.html)，细节以 Rust 1.91.1 源码与 Mara Bos 著述 [[5]](https://marabos.nl/atomics/basics.html) 核实）。边界：锁与通道归 [RS-13](./13-send-sync-mutex-channel.md)，原子序归 [RS-14](./14-atomics-memory-ordering.md)，`thread_local!` 归 [RS-16](./16-thread-tls-localkey.md)，`Rc`/`Arc` 归 [RS-18](./18-box-rc-arc-weak.md)，`MaybeUninit`/`union` 归 [RS-19](./19-unsafe-pointer-layout.md)，`variance` 归 [RS-02](./02-lifetimes-variance.md)，Go 对照见 [GS-14](https://zyaochen.github.io/go-source-scroll/14-sync-primitives/)。
+沿着「结构、时序、成本、演进」四维，本篇落在单线程与一次写内部可变性层：剖析七大原语的结构布局与状态机时序，以 `calc/15.py` 复算 64/32 位体积放大、niche 与死锁耗时，并串起 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[4]](https://github.com/sunface/rust-course) 与 Rustonomicon [[2]](https://doc.rust-lang.org/nomicon/aliasing.html)，细节以 Rust 1.91.1 源码与 Mara Bos 著述 [[5]](https://marabos.nl/atomics/basics.html) 核实）。边界：锁与通道归 [RS-13](./13-send-sync-mutex-channel.md)，原子序归 [RS-14](./14-atomics-memory-ordering.md)，`thread_local!` 归 [RS-16](./16-thread-tls-localkey.md)，`Rc`/`Arc` 归 [RS-18](./18-box-rc-arc-weak.md)，`MaybeUninit`/`union` 归 [RS-19](./19-unsafe-pointer-layout.md)，`variance` 归 [RS-02](./02-lifetimes-variance.md)。
 
 ![内部可变性十年演进：从基础单元走到标准惰性原语](assets/15-cell-unsafe-cell-interior-mut/fig-01.svg)
 
@@ -349,13 +349,6 @@ impl<'a, T: ?Sized> TakeCell<'a, T> {
 - [RS-13｜并发与同步｜Send、Sync、Mutex 与 channel 的实现](./13-send-sync-mutex-channel.md) 与 [RS-14｜并发与同步｜atomic、内存序与 happens-before](./14-atomics-memory-ordering.md)：跨线程容器借 `UnsafeCell` + 同步原语重建 `Sync`。
 - [RS-16｜并发与同步｜线程局部存储与 thread_local](./16-thread-tls-localkey.md)：`thread_local!` 与 `Cell`/`RefCell`/`LazyCell` 单线程组合。
 - [RS-18｜内存与不安全｜Box、Rc、Arc、Weak 与 COW](./18-box-rc-arc-weak.md) 与 [RS-19｜内存与不安全｜裸指针、内存布局、MaybeUninit 与 Union](./19-unsafe-pointer-layout.md)：`Rc<RefCell<T>>` 与 `MaybeUninit`/`union` 布局。
-
-兄弟书相关篇目：
-
-- [Go 源码长卷 · GS-14 Mutex、WaitGroup、atomic、Pool](https://zyaochen.github.io/go-source-scroll/14-sync-primitives/)：对照 Go `sync.Once` 与 Rust 4 B futex `Once`。
-- [SRE-Runtime · 07 锁争用与伪共享](https://zyaochen.github.io/sre-runtime/07-lock-contention-false-sharing/)、[19 线上泄漏与死锁 Profiling](https://zyaochen.github.io/sre-runtime/19-online-leak-deadlock-profiling/) 与 [23 C++/Rust 原生服务 SRE](https://zyaochen.github.io/sre-runtime/23-cpp-rust-native-service-sre/)。
-
----
 
 ## 参考文献
 

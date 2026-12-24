@@ -18,7 +18,7 @@
 - **伪共享与超核自旋比内存序档位更常拖垮多核吞吐**：Mara Bos 10 亿次 `load(Relaxed)` 基准（`calc/14.py` 折算）中，同 64 B 缓存行后台写使读延迟在旧 x86-64 从 0.30 升至 3.00 ns/op（10.0×），新 AMD 从 0.25 升至 0.65 ns/op（2.6×，剩余吞吐 38.5%），Apple M1 从 0.35 升至 0.50 ns/op（+42.9%） [[7]](https://mara.nl/atomics/hardware.html)。4 核 8 线程下自旋锁遇 4 ms 抢占白烧 16.0 ms 核时，等价 200 万次 Linux futex `Mutex` 加锁 [[8]](https://mara.nl/atomics/building-locks.html)。
 - **x86-64 强序掩盖弱序缺陷，事故覆盖用户库至 LLVM 后端**：`spin::RwLock` `Drop` 写 `Relaxed`（`RUSTSEC-2019-0013`） [[20]](https://rustsec.org/advisories/RUSTSEC-2019-0013.html)、`crossbeam` `MsQueue`/`SeqLock` 失同步（`RUSTSEC-2022-0029`、`#859`） [[22]](https://rustsec.org/advisories/RUSTSEC-2022-0029.html)[[23]](https://github.com/crossbeam-rs/crossbeam/issues/859)、`heapless::spsc::Spsc::peek` 漏 `Acquire`（`RUSTSEC-2026-0575`） [[21]](https://rustsec.org/advisories/RUSTSEC-2026-0575.html) 与 LLVM AArch64 `SWP` 改写零寄存器（`llvm#102139`） [[24]](https://github.com/llvm/llvm-project/pull/102139) 印证：弱序需借 Miri、Loom 与 ARM64 实机验证 [[25]](https://github.com/tokio-rs/loom)[[26]](https://github.com/rust-lang/miri)。
 
-沿着「结构、时序、成本、演进」四维，本篇落在无锁原子与内存模型层：拆解 `core::sync::atomic` 布局、happens-before 与 LL/SC 状态机，以 `calc/14.py` 复算伪共享倍率、M1 乱序丢数、ABA 回绕与自旋抢占代价，并串起 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[3]](https://github.com/sunface/rust-course) 与 Rustonomicon [[1]](https://doc.rust-lang.org/nomicon/atomics.html)，细节以 Rust 1.91.1 源码核实）。边界：`Send`/`Sync` 与 `Mutex`/`channel` 见 [RS-13](./13-send-sync-mutex-channel.md)，`UnsafeCell` 见 [RS-15](./15-cell-unsafe-cell-interior-mut.md)，`Arc` 释序见 [RS-18](./18-box-rc-arc-weak.md)，指针与 `repr` 见 [RS-19](./19-unsafe-pointer-layout.md)，Go 对照见 [GS-14](https://zyaochen.github.io/go-source-scroll/14-sync-primitives/) 与 [GS-22](https://zyaochen.github.io/go-source-scroll/22-race-perf-testing/)。
+沿着「结构、时序、成本、演进」四维，本篇落在无锁原子与内存模型层：拆解 `core::sync::atomic` 布局、happens-before 与 LL/SC 状态机，以 `calc/14.py` 复算伪共享倍率、M1 乱序丢数、ABA 回绕与自旋抢占代价，并串起 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[3]](https://github.com/sunface/rust-course) 与 Rustonomicon [[1]](https://doc.rust-lang.org/nomicon/atomics.html)，细节以 Rust 1.91.1 源码核实）。边界：`Send`/`Sync` 与 `Mutex`/`channel` 见 [RS-13](./13-send-sync-mutex-channel.md)，`UnsafeCell` 见 [RS-15](./15-cell-unsafe-cell-interior-mut.md)，`Arc` 释序见 [RS-18](./18-box-rc-arc-weak.md)，指针与 `repr` 见 [RS-19](./19-unsafe-pointer-layout.md)。
 
 ![Rust 原子四代演进：从基础原语到 provenance 指针](assets/14-atomics-memory-ordering/fig-01.svg)
 
@@ -391,14 +391,6 @@ Linux 下 Rust 1.62+ 的 `std::sync::Mutex` 已是 4 B 内联三态 futex 状态
 - [RS-15｜并发与同步｜Cell、RefCell、UnsafeCell 与内部可变性](./15-cell-unsafe-cell-interior-mut.md)：原子底层 `UnsafeCell<T>` 的别名规则与单线程内部可变性。
 - [RS-18｜内存与不安全｜Box、Rc、Arc、Weak 与 COW](./18-box-rc-arc-weak.md)：`Arc::drop` 以 `fetch_sub(1, Release)` 配末次 `fence(Acquire)` 析构的完整源码分析。
 - [RS-19｜内存与不安全｜裸指针、内存布局、MaybeUninit 与 Union](./19-unsafe-pointer-layout.md)：指针 provenance、`repr(C)`/`repr(align(N))` 对齐契约与未初始化内存安全。
-
-兄弟书相关篇目：
-
-- [Go 源码长卷 · GS-14 Mutex、WaitGroup、atomic、Pool](https://zyaochen.github.io/go-source-scroll/14-sync-primitives/) 与 [GS-22 竞态检测、性能剖析与基准测试](https://zyaochen.github.io/go-source-scroll/22-race-perf-testing/)：对照 Go 默认顺序一致的 `sync/atomic` 设计取舍。
-- [SRE-System · 01 CPU 缓存硬件](https://zyaochen.github.io/sre-system/01-cpu-cache-hw/) 与 [05 系统调用、锁与 eBPF](https://zyaochen.github.io/sre-system/05-syscall-lock-ebpf/)：深入 MESI 协议、NUMA 互联延迟与硬件计数采样。
-- [SRE-Runtime · 07 锁争用与伪共享](https://zyaochen.github.io/sre-runtime/07-lock-contention-false-sharing/)：线上多核服务伪共享定位与跨语言缓解手法。
-
----
 
 ## 参考文献
 

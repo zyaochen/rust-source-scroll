@@ -352,14 +352,6 @@ Rust `union` 与带标签 `enum` 存在五项关键差别 [[5]](https://doc.rust
 - [RS-15｜并发与同步｜Cell、RefCell、UnsafeCell 与内部可变性](./15-cell-unsafe-cell-interior-mut.md) 与 [RS-18｜内存与不安全｜Box、Rc、Arc、Weak 与 COW](./18-box-rc-arc-weak.md)：`UnsafeCell` 与 `Unique<T>` 实现。
 - [RS-20｜编译器与规格｜MIR、borrow checker 与 Polonius](./20-mir-borrow-checker.md)：MIR 管线、借用检查求解器与 Polonius 流敏感分析。
 
-兄弟书相关篇目：
-
-- [Go 源码长卷 · GS-05 数组、切片、字符串](https://zyaochen.github.io/go-source-scroll/05-array-slice-string/) 与 [GS-07 interface 与 reflect](https://zyaochen.github.io/go-source-scroll/07-interface-reflect/)：对照 Go `unsafe.Pointer` 规则与接口双字布局。
-- [SRE-System · 01 CPU 缓存硬件](https://zyaochen.github.io/sre-system/01-cpu-cache-hw/) 与 [06 NUMA、PCIe 与 IOMMU](https://zyaochen.github.io/sre-system/06-numa-pcie-iommu/)：缓存行伪共享、非对齐惩罚与 MMIO 映射。
-- [SRE-Runtime · 04 原生分配器与堆外内存](https://zyaochen.github.io/sre-runtime/04-native-allocators-offheap/) 与 [23 C++/Rust 原生服务 SRE](https://zyaochen.github.io/sre-runtime/23-cpp-rust-native-service-sre/)：原生服务内存布局与崩溃诊断。
-
----
-
 ## 参考文献
 
 [1] The Rust Project Developers. The Rustonomicon: repr(Rust) (2025) [https://doc.rust-lang.org/nomicon/repr-rust.html](https://doc.rust-lang.org/nomicon/repr-rust.html)

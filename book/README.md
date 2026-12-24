@@ -22,12 +22,6 @@ Rust 在 1.0（2015-05）承诺了「内存安全 + 零开销抽象」——十�
 
 全书规模：22 篇正文 + 1 篇总览索引、199 张手绘 SVG（每篇 9 张 + 本篇总览 1 张）、68 起公开事故、22 份可复算 Python 算例脚本、625 条一手引用。全书已按篇完成独立事实核查与源码回填。
 
-与兄弟书的分工（按需跳转，不重复展开）：
-
-- [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：Go 1.26.1 运行时视角；凡涉及 GMP、GC、channel、Swiss Table 只在本书做机制对照。
-- [SRE-Runtime](https://zyaochen.github.io/sre-runtime/)：Go / JVM / Python / Node / C++ / Rust 线上工程化（原生分配器、锁竞争、在线剖析与优雅关闭）。
-- [SRE-System](https://zyaochen.github.io/sre-system/)：OS、CPU 缓存、虚拟内存、NUMA 与内核网络层面的性能与排障。
-
 ## 阅读路线（三种入口）
 
 1. **写过 Rust The Book，想知道为什么编译器接受或拒绝一段代码**：按顺序读 [RS-01](./01-ownership-borrow-nll.md) → [RS-02](./02-lifetimes-variance.md) → [RS-03](./03-drop-raii-destructors.md) → [RS-07](./07-trait-coherence-orphan.md) → [RS-20](./20-mir-borrow-checker.md)（所有权与 NLL → 生命周期与 variance → Drop 展开 → trait 一致性 → MIR 与 Polonius）。
@@ -80,12 +74,6 @@ Rust 在 1.0（2015-05）承诺了「内存安全 + 零开销抽象」——十�
 
 - sunface《Rust 语言圣经》、The Rustonomicon、Rust Async Book 奠定了这套书的机制脉络；
 - Mara Bos《Rust Atomics and Locks》、Niko Matsakis（smallcultfollowing）、without.boats、matklad、Amos Wenger（fasterthanli.me）以及 RustSec / Oxide / Cloudflare / Tokio 团队的公开复盘提供了大量一手工程证据。
-
-相关兄弟书：
-
-- [Go 源码长卷](https://zyaochen.github.io/go-source-scroll/)：Go 1.26.1 运行时、调度器、GC 与工具链源码长卷。
-- [SRE-Runtime](https://zyaochen.github.io/sre-runtime/)：多语言线上运行时治理与 [23 C++/Rust 原生服务 SRE](https://zyaochen.github.io/sre-runtime/23-cpp-rust-native-service-sre/)。
-- [SRE-System](https://zyaochen.github.io/sre-system/)：操作系统、CPU 缓存、虚拟内存与网络层性能排障。
 
 ---
 

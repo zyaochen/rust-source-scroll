@@ -18,7 +18,7 @@
 - **泄漏安全公理与 Dropck 划定 `unsafe` 边界**：`Vec::drain` 先 `set_len(start)` 实施泄漏放大——`len=1000` 漏忘 `drain(100..200)` 消费 10 项后安全漏 890 项（89.0%）不暴露空洞 [[4]](https://doc.rust-lang.org/nomicon/leaking.html)[[23]](https://github.com/rust-lang/rust/blob/1.91.1/library/alloc/src/vec/drain.rs)。泛型 `Drop` 需参数严格 outlive，`Vec`/`IntoIter` 靠 `#[may_dangle]` 配 `PhantomData<T>` [[3]](https://doc.rust-lang.org/nomicon/dropck.html)[[9]](https://rust-lang.github.io/rfcs/1327-dropck-param-eyepatch.html)。
 - **析构期 Panic 是容器双释放与进程中止主因**：Rust 1.71 允许 `Drop` 内 `catch_unwind` 截获二次 panic，逃出边界或 panic hook 再崩即 `abort()` [[15]](https://github.com/rust-lang/rust/releases/tag/1.71.0)[[24]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/panicking.rs)。`drop_in_place` 先于收缩/摘链已引发 `std`（`CVE-2021-31162`）、`smallvec`（`RUSTSEC-2018-0003`）、`crossbeam`（`RUSTSEC-2018-0009`）与 `lru`（`RUSTSEC-2026-0253`）漏洞 [[26]](https://rustsec.org/advisories/CVE-2021-31162.html)[[27]](https://rustsec.org/advisories/RUSTSEC-2018-0003.html)[[28]](https://rustsec.org/advisories/RUSTSEC-2018-0009.html)[[29]](https://rustsec.org/advisories/RUSTSEC-2026-0253.html)。
 
-沿着「结构、时序、成本、演进」四维，本篇落在所有权收尾层：剖析 `Drop`/`ManuallyDrop`/`DropGuard`/`ElaborateDrops` 结构，追踪 RFC 1857、Edition 2024 与栈展开时序，以 `calc/03.py` 复算字节、遍历折叠、泄漏放大与缓冲丢数成本，并串起 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[6]](https://github.com/sunface/rust-course) 与 Rustonomicon [[1]](https://doc.rust-lang.org/nomicon/destructors.html)，细节以 Rust 1.91.1 源码核实）。边界：NLL 归 [RS-01](./01-ownership-borrow-nll.md)，variance 归 [RS-02](./02-lifetimes-variance.md)，Edition 全景归 [RS-04](./04-edition-2015-2018-2021-2024.md)，async 取消归 [RS-10](./10-async-pin-await.md)，`Mutex` 毒化与 `thread::scope` 归 [RS-13](./13-send-sync-mutex-channel.md)，`MaybeUninit`/`union` 归 [RS-19](./19-unsafe-pointer-layout.md)，Go `defer` 对照见 [GS-08](https://zyaochen.github.io/go-source-scroll/08-defer-panic-recover/)。
+沿着「结构、时序、成本、演进」四维，本篇落在所有权收尾层：剖析 `Drop`/`ManuallyDrop`/`DropGuard`/`ElaborateDrops` 结构，追踪 RFC 1857、Edition 2024 与栈展开时序，以 `calc/03.py` 复算字节、遍历折叠、泄漏放大与缓冲丢数成本，并串起 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[6]](https://github.com/sunface/rust-course) 与 Rustonomicon [[1]](https://doc.rust-lang.org/nomicon/destructors.html)，细节以 Rust 1.91.1 源码核实）。边界：NLL 归 [RS-01](./01-ownership-borrow-nll.md)，variance 归 [RS-02](./02-lifetimes-variance.md)，Edition 全景归 [RS-04](./04-edition-2015-2018-2021-2024.md)，async 取消归 [RS-10](./10-async-pin-await.md)，`Mutex` 毒化与 `thread::scope` 归 [RS-13](./13-send-sync-mutex-channel.md)，`MaybeUninit`/`union` 归 [RS-19](./19-unsafe-pointer-layout.md)。
 
 ![Rust 析构四代演进：从内联标记到 2024 收窄](assets/03-drop-raii-destructors/fig-01.svg)
 
@@ -267,7 +267,7 @@ if !can_unwind { // 逃出 Drop 清理块或穿越 extern "C" 等 nounwind 边�
 
 1. **有状态 I/O 错误被静默吞掉**：Rust 1.91.1 `library/std/src/io/buffered/bufwriter.rs` 第 673–680 行在 `BufWriter::drop` 中写的是 `if !self.panicked { let _r = self.flush_buf(); }` [[25]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/io/buffered/bufwriter.rs)。因为析构既不能返回 `io::Result` 也不宜 panic，磁盘满（`ENOSPC`）或 NFS 写回失败会被静默忽略；`File::drop` 忽略 `close(2)` 返回值同理。持久化写路径需在退出作用域前显式执行 `flush()?` / `into_inner()?.sync_all()?`。
 2. **异步取消与实验中的 `AsyncDrop`**：`tokio::select!` 或 `timeout` 取消任务时，`Future` 在挂起点被同步 `Drop`。Rust 1.91.1 源码树虽已出现实验性的 `AsyncDropInPlace` 脚手架，稳定版尚无异步析构；异步连接或事务只能把 `Drop` 用作同步标脏/投递后台清理通道（详见 [RS-10](./10-async-pin-await.md)）。
-3. **与 Go `defer` 对照**：Go `defer` 绑定函数作用域，支持改写命名返回值与 `recover()`（见《Go 源码长卷》[GS-08](https://zyaochen.github.io/go-source-scroll/08-defer-panic-recover/)）；Rust `Drop` 绑定值所有权与词法块，随值 move 迁移并在编译期静态展开，零链表分配但无法直接向调用方返回错误。
+3. **与 Go `defer` 对照**：Go `defer` 绑定函数作用域，支持改写命名返回值与 `recover()`；Rust `Drop` 绑定值所有权与词法块，随值 move 迁移并在编译期静态展开，零链表分配但无法直接向调用方返回错误。
 
 ---
 
@@ -335,13 +335,6 @@ RustSec 历年内存破坏通告反复指向同一根因：容器手动管理内
 - [RS-04｜所有权与借用｜Edition：2015 / 2018 / 2021 / 2024 的兼容与跃迁](./04-edition-2015-2018-2021-2024.md)：Rust 2024 迁移工具链与语法演进全景。
 - [RS-10｜语言机制｜async/await、Future 与 Pin](./10-async-pin-await.md) 与 [RS-13｜并发与同步｜Send、Sync、Mutex 与 channel 的实现](./13-send-sync-mutex-channel.md)：异步任务取消 `Drop`、`Mutex` 毒化与 Leakpocalypse。
 - [RS-19｜内存与不安全｜裸指针、内存布局、MaybeUninit 与 Union](./19-unsafe-pointer-layout.md)：`MaybeUninit<T>`、`union` 与位有效性不变量。
-
-兄弟书相关篇目：
-
-- [Go 源码长卷 · GS-08 defer、panic 与 recover](https://zyaochen.github.io/go-source-scroll/08-defer-panic-recover/)：对照 Go 函数级 `defer` 与 `recover` 捕获模型。
-- [SRE-Runtime · 19 线上泄漏与死锁 Profiling](https://zyaochen.github.io/sre-runtime/19-online-leak-deadlock-profiling/)：线上资源泄漏、fd 耗尽与死锁诊断。
-
----
 
 ## 参考文献
 

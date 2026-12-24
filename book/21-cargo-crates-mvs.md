@@ -18,7 +18,7 @@
 - **Sparse HTTP 将无状态 CI 流量压低三个数量级，`.crate` 解包历经三次安全加固**：RFC 2789 提出的 Sparse 协议于 Rust 1.68 稳定、Rust 1.70 成为 `crates.io` 默认协议 [[13]](https://rust-lang.github.io/rfcs/2789-sparse-index.html)[[17]](https://blog.rust-lang.org/2023/03/09/Rust-1.68.0/)[[18]](https://blog.rust-lang.org/2023/06/01/Rust-1.70.0/)。按 `calc/21.py` 复算，150 依赖项目单次拉取由 450.0 MiB 全量 Git 索引降至 375.0 KiB 按需 JSON（降幅 1,228.8×），月均 3,000 次无状态 CI 流量从 1,318.4 GiB 压至 1.07 GiB。解包侧，Rust 1.64 修复了 `.cargo-ok` 软链覆写（CVE-2022-36113）与解压压缩炸弹（CVE-2022-36114），Rust 1.71.1 修复了 UNIX 解包无视 `umask`（CVE-2023-38497）并自动清空旧缓存 [[23]](https://blog.rust-lang.org/2022/09/14/cargo-cves/)[[24]](https://blog.rust-lang.org/2023/08/03/cve-2023-38497/)。
 - **源站中断与恶意 `build.rs`/运行时窃密检验了现实供应链防线**：2023 年 7 月 20 日 `crates.io` 因重定向少斜杠中断下载 13 min、累计约 3.7M 失败请求 [[22]](https://blog.rust-lang.org/inside-rust/2023/07/21/crates-io-postmortem/)；2023 年 8 月 9 个 typosquat crate 借 `build.rs` 在编译期外泄主机信息 [[25]](https://blog.rust-lang.org/inside-rust/2023/09/01/crates-io-malware-postmortem/)；2025 年 9 月 `faster_log`（7,181 次下载）与 `async_println`（1,243 次下载）潜伏 122 天在运行时窃取私钥 [[26]](https://blog.rust-lang.org/2025/09/24/crates.io-malicious-crates-fasterlog-and-asyncprintln/)。应用随仓提交 `Cargo.lock`、CI 锁 `--locked` 并叠加 `cargo audit`/`cargo deny` 是隔离漂移与投毒的底线。
 
-沿着全书「结构、时序、成本、演进」四维，本篇落在编译器与规格层：解剖 `Cargo.lock` v4、Sparse NDJSON 与 `rustc` 的 `ExternEntry`/`private_dep` 结构，追踪解算、HTTP/2 拉取与 `build.rs` 时序，以 `calc/21.py` 复算重复编译、特性放大与 CI 带宽成本，并串起 Rust 1.0 至 1.91.1 四代解算演进（阅读地图对照《Rust 语言圣经》Cargo 章节 [[29]](https://github.com/sunface/rust-course)，细节以 The Cargo Book、官方 RFC 与 Rust 1.91.1 源码核实）。边界：Edition 兼容归 [RS-04](./04-edition-2015-2018-2021-2024.md)，孤儿规则归 [RS-07](./07-trait-coherence-orphan.md)，单态化代价归 [RS-08](./08-generics-monomorphization.md)，宏展开归 [RS-22](./22-macros-decl-proc.md)，Go Modules 对照见 [GS-21](https://zyaochen.github.io/go-source-scroll/21-go-modules-mvs/)。
+沿着全书「结构、时序、成本、演进」四维，本篇落在编译器与规格层：解剖 `Cargo.lock` v4、Sparse NDJSON 与 `rustc` 的 `ExternEntry`/`private_dep` 结构，追踪解算、HTTP/2 拉取与 `build.rs` 时序，以 `calc/21.py` 复算重复编译、特性放大与 CI 带宽成本，并串起 Rust 1.0 至 1.91.1 四代解算演进（阅读地图对照《Rust 语言圣经》Cargo 章节 [[29]](https://github.com/sunface/rust-course)，细节以 The Cargo Book、官方 RFC 与 Rust 1.91.1 源码核实）。边界：Edition 兼容归 [RS-04](./04-edition-2015-2018-2021-2024.md)，孤儿规则归 [RS-07](./07-trait-coherence-orphan.md)，单态化代价归 [RS-08](./08-generics-monomorphization.md)，宏展开归 [RS-22](./22-macros-decl-proc.md)。
 
 ![Cargo 解算四代演进：从 Git 索引到 MSRV 与 PubGrub](assets/21-cargo-crates-mvs/fig-01.svg)
 
@@ -358,14 +358,6 @@ SHA-256 校验与类型隔离守住了版本一致性，却挡不住中央源站
 - [RS-07｜类型与容器｜trait、coherence 与孤儿规则](./07-trait-coherence-orphan.md)：孤儿规则为何以 Crate 为边界，以及跨主版本同库共存对 trait 实现的影响。
 - [RS-08｜类型与容器｜泛型、单态化与动态分派的代价](./08-generics-monomorphization.md)：多版本依赖与跨 crate 泛型单态化如何叠加放大二进制体积与编译耗时。
 - [RS-22｜编译器与规格｜声明宏、过程宏与 proc-macro2/quote/syn](./22-macros-decl-proc.md)：承接第 4.3 节，拆解过程宏在宿主端的编译、加载与 `TokenStream` 展开。
-
-兄弟书相关篇目：
-
-- [Go 源码长卷 · GS-21 Go Modules 与 MVS](https://zyaochen.github.io/go-source-scroll/21-go-modules-mvs/)：对照 Go 最小版本选择算法、主版本 `/v2` 路径后缀与 `go.sum` 校验链。
-- [SRE-Platform · 05 CI/CD 流水线韧性](https://zyaochen.github.io/sre-platform/05-cicd-pipeline-resilience/) 与 [06 制品库与镜像分发](https://zyaochen.github.io/sre-platform/06-artifact-registry-image-distribution/)：构建缓存隔离、私有源高可用与上游制品库中断容灾实践。
-- [SRE-Security · 16 供应链 SLSA 与 Sigstore](https://zyaochen.github.io/sre-security/16-supply-chain-slsa-sigstore/)：制品来源证明、SBOM 治理与软件供应链防投毒体系。
-
----
 
 ## 参考文献
 

@@ -18,7 +18,7 @@
 - **协作式运行时无法抢占计算循环，靠 128 预算与 `defer` 队列守住尾延迟**：Tokio 0.2.14 引入 128 操作预算，部分场景尾延迟降近 3× [[13]](https://tokio.rs/blog/2020-04-preemption)[[21]](https://github.com/tokio-rs/tokio/blob/master/tokio/src/task/coop/mod.rs)；1.23.0（`#5223`）将 `yield_now()` 延至驱动轮询后再唤醒，防自唤醒饿死 reactor [[24]](https://github.com/tokio-rs/tokio/pull/5223)。预算管不住同步阻塞，两次 `.await` 间耗时超 10–100 µs 即迁 `spawn_blocking` 或 `rayon` [[14]](https://ryhl.io/blog/async-what-is-blocking/)。
 - **生态于 2025 年收拢至 Tokio 与 `smol` 双轨**：`async-std` 停更（`RUSTSEC-2025-0052`），官方建议迁往模块化 `smol`（`async-task` + `async-io`） [[28]](https://rustsec.org/advisories/RUSTSEC-2025-0052.html)[[16]](https://github.com/smol-rs/async-task)[[17]](https://github.com/smol-rs/async-io)；大规模代理以 Tokio 工作窃取为主力，Cloudflare Pingora 借此承载日均超 1 万亿次请求，较 NGINX 省 70% CPU 与 67% 内存 [[27]](https://blog.cloudflare.com/how-we-built-pingora-the-proxy-that-connects-cloudflare-to-the-internet/)。
 
-沿着「结构、时序、成本、演进」四维，本篇落在异步运行时底层：剖析 `Waker`、`Cell`、`Local` 环与 `ScheduledIo` 布局，追踪 `poll -> Pending -> epoll_wait -> wake -> re-poll` 时序，以 `calc/11.py` 复算单次分配收益、128 预算减饿死倍数、`#8065` 唤醒指纹与 `EPOLLET` 泄漏速率，并串起 `futures 0.1` 至 Rust 1.91.1 与 Tokio 1.54 的演进（阅读地图对照《Rust 异步编程书》[[1]](https://rust-lang.github.io/async-book/02_execution/03_wakeups.html) 与《Rust 语言圣经》[[2]](https://github.com/sunface/rust-course)，源码细节核自 Rust 1.91.1 与 Tokio/mio 上游）。边界：`async/await` 状态机与 `Pin` 归 [RS-10](./10-async-pin-await.md)，`Pin` 投影与 `Stream` 归 [RS-12](./12-pin-project-self-referential.md)，AFIT/RPITIT 归 [RS-08](./08-generics-monomorphization.md)，同步锁死锁归 [RS-13](./13-send-sync-mutex-channel.md)，内核 `epoll` 细节引至 [SRE-System](https://zyaochen.github.io/sre-system/05-syscall-lock-ebpf/)，Go 调度对照见 [GS-11](https://zyaochen.github.io/go-source-scroll/11-gmp-scheduler/) 与 [GS-12](https://zyaochen.github.io/go-source-scroll/12-preemption-sysmon/)。
+沿着「结构、时序、成本、演进」四维，本篇落在异步运行时底层：剖析 `Waker`、`Cell`、`Local` 环与 `ScheduledIo` 布局，追踪 `poll -> Pending -> epoll_wait -> wake -> re-poll` 时序，以 `calc/11.py` 复算单次分配收益、128 预算减饿死倍数、`#8065` 唤醒指纹与 `EPOLLET` 泄漏速率，并串起 `futures 0.1` 至 Rust 1.91.1 与 Tokio 1.54 的演进（阅读地图对照《Rust 异步编程书》[[1]](https://rust-lang.github.io/async-book/02_execution/03_wakeups.html) 与《Rust 语言圣经》[[2]](https://github.com/sunface/rust-course)，源码细节核自 Rust 1.91.1 与 Tokio/mio 上游）。边界：`async/await` 状态机与 `Pin` 归 [RS-10](./10-async-pin-await.md)，`Pin` 投影与 `Stream` 归 [RS-12](./12-pin-project-self-referential.md)，AFIT/RPITIT 归 [RS-08](./08-generics-monomorphization.md)，同步锁死锁归 [RS-13](./13-send-sync-mutex-channel.md)。
 
 ![Rust 异步运行时演进：从 TLS 到 Waker 与协作预算](assets/11-executor-waker-reactor/fig-01.svg)
 
@@ -298,7 +298,7 @@ Rust 的 `async` 状态机无编译期抢占点也无信号打断，调度权仅
 
 ### 4.2 与 Go GMP 调度器的简短对照
 
-对照《Go 源码长卷》[GS-11](https://zyaochen.github.io/go-source-scroll/11-gmp-scheduler/) 与 [GS-12](https://zyaochen.github.io/go-source-scroll/12-preemption-sysmon/)，Rust/Tokio 与 Go 在四处形成镜像取舍：
+与 Go GMP 有栈调度器相比，Rust/Tokio 在四处形成镜像取舍：
 
 | 维度 | Rust + Tokio（协作状态机） | Go Runtime（GMP 协程） | 工程后果 |
 |---|---|---|---|
@@ -307,7 +307,6 @@ Rust 的 `async` 状态机无编译期抢占点也无信号打断，调度权仅
 | I/O 驱动解耦 | 借 16 B `Waker` 解耦，`mio`/`polling`/`io_uring` 可换 | 内置 `netpoll` 绑定运行时 | Rust 一套 `Future` 通吃芯片到代理；Go 业务免运行时选型 |
 | 运行时体积与 GC | 零 GC、无后台 `sysmon`，尾延迟确定性高 | 并发三色标记 GC + 监控线程 | Rust P99 抖动小，但库作者需承担 `Send`/`Pin` 契约成本 |
 
-线上进程治理与多语言事件循环排障另见 [SRE-Runtime · 06 事件循环与异步调度](https://zyaochen.github.io/sre-runtime/06-event-loop-async-gil/) 与 [23 C++/Rust 原生服务 SRE](https://zyaochen.github.io/sre-runtime/23-cpp-rust-native-service-sre/)。
 
 ---
 
@@ -394,14 +393,6 @@ Rust 的 `async` 状态机无编译期抢占点也无信号打断，调度权仅
 - [RS-12｜语言机制｜Pin/Projection 与自引用结构](./12-pin-project-self-referential.md)：安全结构投影、`PhantomPinned` 与异步 `Stream`。
 - [RS-13｜并发与同步｜Send、Sync、Mutex 与 channel 的实现](./13-send-sync-mutex-channel.md)：同步 `Mutex` 跨 `block_on` 锁死 Tokio（Turso 事故）与无锁 `mpmc`。
 - [RS-14｜并发与同步｜atomic、内存序与 happens-before](./14-atomics-memory-ordering.md)：状态机与工作窃取环背后的 `Acquire`/`Release`/`AcqRel` 内存序。
-
-兄弟书相关篇目：
-
-- [Go 源码长卷 · GS-11 GMP 调度器](https://zyaochen.github.io/go-source-scroll/11-gmp-scheduler/) 与 [GS-12 抢占与 sysmon](https://zyaochen.github.io/go-source-scroll/12-preemption-sysmon/)：对照 Go 256 槽本地队列、`runnext`、信号异步抢占与 `netpoll`。
-- [SRE-Runtime · 05 线程池与舱壁隔离](https://zyaochen.github.io/sre-runtime/05-thread-pools-bulkheads/)、[06 事件循环与异步调度](https://zyaochen.github.io/sre-runtime/06-event-loop-async-gil/) 与 [23 C++/Rust 原生服务 SRE](https://zyaochen.github.io/sre-runtime/23-cpp-rust-native-service-sre/)。
-- [SRE-System · 05 系统调用、锁与 eBPF](https://zyaochen.github.io/sre-system/05-syscall-lock-ebpf/)：深入 Linux `epoll` 内核数据结构与系统调用开销。
-
----
 
 ## 参考文献
 

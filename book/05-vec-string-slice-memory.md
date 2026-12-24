@@ -18,7 +18,7 @@
 - **`String` 是守恒 UTF-8 不变量的 `Vec<u8>`，16 B SWAR 与 Rust 1.91 字符边界对齐兼顾速度与安全**：`library/core/src/str/validations.rs` 对对齐 ASCII 字节按每轮 2 个 `usize`（16 B）与 `0x80` 掩码并行扫描，将 4,096 B 检查从 4,096 轮压至 256 轮（16.0×） [[8]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/str/validations.rs)。`String` 经 `Deref` 零成本强转为 16 B `&str`；Rust 1.91 稳定 `str::floor_char_boundary` / `ceil_char_boundary`，最多回退 3 B 安全截断多字节文本 [[9]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/str/mod.rs)[[16]](https://blog.rust-lang.org/2025/10/30/Rust-1.91.0/)。
 - **SSO 未进 `std` 以守住 `String` ↔ `Vec<u8>` 零拷贝互转，百万短串外部 crate 省 40.0%～60.0% 内存**：存 1,000,000 条 12 B 短串（16 B 分配块），`Vec<String>` 占 38.1 MiB 且分配 1,000,000 次；`Vec<Box<str>>` 省 20.0%（30.5 MiB）；`CompactString`（24 B 内联）与 `SmolStr`（23 B 内联）压至 22.9 MiB（-40.0%），`EcoString`（16 B 栈、15 B 内联）压至 15.3 MiB（-60.0%）且均零逐项堆分配 [[18]](https://github.com/ParkMyCar/compact_str)[[19]](https://github.com/rust-analyzer/smol_str)[[20]](https://github.com/typst/ecow)。
 
-沿着「结构、时序、成本、演进」四维，本篇落在类型与容器层：剖析 `Vec`、`RawVecInner`、`String`、`&[T]`、`&str` 内存结构与堆操作时序，用 `calc/05.py` 复算扩容搬迁、Go 1.18 对照、SWAR 扫描、短串 SSO 与高水位滞留成本，并串联 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[4]](https://github.com/sunface/rust-course) 与 Rustonomicon [[1]](https://doc.rust-lang.org/nomicon/vec/vec-layout.html)[[2]](https://doc.rust-lang.org/nomicon/vec/vec-alloc.html)，细节以 Rust 1.91.1 源码核实）。边界：哈希表归 [RS-06](./06-hash-sip-hashbrown.md)，单态化归 [RS-08](./08-generics-monomorphization.md)，分配器归 [RS-17](./17-allocator-global-alloc.md)，`Box`/`Cow` 归 [RS-18](./18-box-rc-arc-weak.md)，`MaybeUninit` 归 [RS-19](./19-unsafe-pointer-layout.md)，Go 对照见《Go 源码长卷》[GS-05](https://zyaochen.github.io/go-source-scroll/05-array-slice-string/)。
+沿着「结构、时序、成本、演进」四维，本篇落在类型与容器层：剖析 `Vec`、`RawVecInner`、`String`、`&[T]`、`&str` 内存结构与堆操作时序，用 `calc/05.py` 复算扩容搬迁、Go 1.18 对照、SWAR 扫描、短串 SSO 与高水位滞留成本，并串联 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[4]](https://github.com/sunface/rust-course) 与 Rustonomicon [[1]](https://doc.rust-lang.org/nomicon/vec/vec-layout.html)[[2]](https://doc.rust-lang.org/nomicon/vec/vec-alloc.html)，细节以 Rust 1.91.1 源码核实）。边界：哈希表归 [RS-06](./06-hash-sip-hashbrown.md)，单态化归 [RS-08](./08-generics-monomorphization.md)，分配器归 [RS-17](./17-allocator-global-alloc.md)，`Box`/`Cow` 归 [RS-18](./18-box-rc-arc-weak.md)，`MaybeUninit` 归 [RS-19](./19-unsafe-pointer-layout.md)。
 
 ![Rust 连续容器演进：守住 2× 补齐安全边界](assets/05-vec-string-slice-memory/fig-01.svg)
 
@@ -142,7 +142,7 @@ $$
 \text{Copied}(N) = \sum_{i=0}^{k-2} c_0 \cdot 2^i = C - c_0 < 2N
 $$
 
-平均每次 `push` 的历史搬迁分摊严格小于 2 次拷贝。对照 Go 1.18 `growslice`（`oldCap < 256` 翻倍，达到 256 后按 `newcap += (newcap + 3 * 256) / 4` 平滑收敛至 1.25× [[17]](https://go.dev/doc/go1.18)，详见《Go 源码长卷》[GS-05](https://zyaochen.github.io/go-source-scroll/05-array-slice-string/)），`calc/05.py` 复算推入 $`N`$ 个 `u64`（不含分配器 size-class 凑整）结果如下：
+平均每次 `push` 的历史搬迁分摊严格小于 2 次拷贝。对照 Go 1.18 `growslice`（`oldCap < 256` 翻倍，达到 256 后按 `newcap += (newcap + 3 * 256) / 4` 平滑收敛至 1.25× [[17]](https://go.dev/doc/go1.18)），`calc/05.py` 复算推入 $`N`$ 个 `u64`（不含分配器 size-class 凑整）结果如下：
 
 | 推入元素数 $`N`$ | 精确载荷 | Rust 2× 分配 | Rust 终态容量（空闲率） | Rust 累计搬迁 | Go 1.18 分配 | Go 终态容量（空闲率） | Go 累计搬迁 |
 |---:|---:|---:|---|---:|---:|---|---:|
@@ -162,7 +162,7 @@ $$
 
 - **`Vec::with_capacity(n)`**：直接申请精确容量 `n`（1 次分配、0 搬迁、0.0% 空闲）；再追加第 `n + 1` 个元素时才按 2× 跳至 `2n`。
 - **`reserve(additional)` vs `reserve_exact(additional)`**：`reserve` 走 `grow_amortized` 保持均摊 $`O(1)`$；`reserve_exact` 走 `grow_exact` 只扩到 `len + additional`。若在循环内对每个元素调用 `v.reserve_exact(1); v.push(x);`，累计拷贝退化为 $`N(N - 1)/2`$。按 `calc/05.py` 计算 `Vec<u64>` 追加 10,000 次：2× 倍增仅 13 次分配、搬迁 16,380 元素（128.0 KiB），而循环 `reserve_exact(1)` 触发 10,000 次分配、搬迁 49,995,000 元素（381.4 MiB），拷贝量放大 3,052.2×。
-- **`try_reserve` / `try_reserve_exact`（Rust 1.57，RFC 2116）**：常规 `reserve` 遇溢出 panic、遇 OOM 直接调 `handle_alloc_error` 中止进程 [[5]](https://github.com/rust-lang/rust/blob/1.91.1/library/alloc/src/raw_vec/mod.rs)。Rust 1.57 稳定 `try_reserve` / `try_reserve_exact`，将失败转为 `Result<(), TryReserveError>` 返回 [[11]](https://rust-lang.github.io/rfcs/2116-alloc-me-maybe.html)[[14]](https://blog.rust-lang.org/2021/12/02/Rust-1.57.0/)。凡按外部网络报文长度预分配缓冲，先设业务上限再走 `try_reserve_exact`；同时需留意 Linux overcommit 下 `try_reserve` 成功仅代表虚存映射通过，物理页缺页时仍可能触发 cgroup OOM Killer（见《SRE-System》[03 虚拟内存与 OOM](https://zyaochen.github.io/sre-system/03-virtual-memory-oom/)）。
+- **`try_reserve` / `try_reserve_exact`（Rust 1.57，RFC 2116）**：常规 `reserve` 遇溢出 panic、遇 OOM 直接调 `handle_alloc_error` 中止进程 [[5]](https://github.com/rust-lang/rust/blob/1.91.1/library/alloc/src/raw_vec/mod.rs)。Rust 1.57 稳定 `try_reserve` / `try_reserve_exact`，将失败转为 `Result<(), TryReserveError>` 返回 [[11]](https://rust-lang.github.io/rfcs/2116-alloc-me-maybe.html)[[14]](https://blog.rust-lang.org/2021/12/02/Rust-1.57.0/)。凡按外部网络报文长度预分配缓冲，先设业务上限再走 `try_reserve_exact`；同时需留意 Linux overcommit 下 `try_reserve` 成功仅代表虚存映射通过，物理页缺页时仍可能触发 cgroup OOM Killer。
 
 ### 2.3 `shrink_to_fit` 的尽力而为与 `clone_from` / `clone_from_slice` 零分配复用
 
@@ -327,14 +327,6 @@ C++ 主流 STL 的 `std::string` 普遍内置小字符串优化（SSO），而 R
 - [RS-08｜类型与容器｜泛型、单态化与动态分派的代价](./08-generics-monomorphization.md)：`RawVecInner` 去单态化背后的二进制膨胀原理。
 - [RS-17｜内存与不安全｜GlobalAlloc、Box 与 jemalloc/mimalloc 替换](./17-allocator-global-alloc.md)：`shrink_to_fit` 与底层 `realloc`/RSS 归还机制。
 - [RS-18｜内存与不安全｜Box、Rc、Arc、Weak 与 COW](./18-box-rc-arc-weak.md) 与 [RS-19｜内存与不安全｜裸指针、内存布局、MaybeUninit 与 Union](./19-unsafe-pointer-layout.md)：`Cow<'_, str>`、`Box<[T]>` 与 `MaybeUninit` 完整规则。
-
-兄弟书相关篇目：
-
-- [Go 源码长卷 · GS-05 array、slice、string](https://zyaochen.github.io/go-source-scroll/05-array-slice-string/)：对照 Go 1.18 `growslice` 软倍增、三字切片头与无 UTF-8 强约束字符串。
-- [SRE-Runtime · 04 原生分配器与堆外内存](https://zyaochen.github.io/sre-runtime/04-native-allocators-offheap/)、[11 序列化与载荷放大](https://zyaochen.github.io/sre-runtime/11-serialization-payload-amplification/) 与 [23 C++/Rust 原生服务 SRE](https://zyaochen.github.io/sre-runtime/23-cpp-rust-native-service-sre/)。
-- [SRE-System · 01 CPU 缓存硬件](https://zyaochen.github.io/sre-system/01-cpu-cache-hw/) 与 [03 虚拟内存与 OOM](https://zyaochen.github.io/sre-system/03-virtual-memory-oom/)。
-
----
 
 ## 参考文献
 

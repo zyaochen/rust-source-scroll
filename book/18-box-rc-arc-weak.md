@@ -18,7 +18,7 @@
 - **`Cow<'a, str>` 自 Rust 1.65 与 1.76 起已压至 24 B，但 `serde` 漏标 `#[serde(borrow)]` 会退化全量分配**：早期 `Cow<'_, str>` 占 32 B；经 Rust 1.65 PR `#94075` 多变体 niche 优化与 Rust 1.76 `RawVec` 容量 niche（Rust 1.86 起复用 `UsizeNoHighBit`），Rust 1.91.1 下已与 `String` 等宽（24 B） [[13]](https://github.com/rust-lang/rust/blob/1.91.1/library/alloc/src/borrow.rs)[[14]](https://github.com/rust-lang/rust/pull/94075)[[15]](https://github.com/rust-lang/rust/blob/1.91.1/library/alloc/src/raw_vec/mod.rs)。100 万条 96 B 路径在 1.0% 修改率下，堆分配从 91.6 MiB 压至 0.9 MiB（节省 99.0%）；而 `serde` 漏标 `#[serde(borrow)]` 会令 10 万 req/s 网关每秒多分配 784,000 次 [[25]](https://serde.rs/lifetimes.html)。
 - **共享指针生态漏洞集中在胖指针元数据、OOM 空指针与误标 `Send`/`Sync`**：`rkyv` 因漏校 `Rc`/`Arc` 切片长度元数据引发越界读（`RUSTSEC-2026-0235`）且 OOM 空指针流入 `Box::from_raw` 触发 UB（`RUSTSEC-2026-0001`） [[19]](https://rustsec.org/advisories/RUSTSEC-2026-0235.html)[[20]](https://rustsec.org/advisories/RUSTSEC-2026-0001.html)；`hipstr` 误把 `Cell<usize>` 计数标 `Send`（`RUSTSEC-2026-0619`）与 `beef::Cow` 漏 `T: Sync`（`RUSTSEC-2020-0122`）均造出数据竞争 [[21]](https://rustsec.org/advisories/RUSTSEC-2026-0619.html)[[22]](https://rustsec.org/advisories/RUSTSEC-2020-0122.html)。正面工程范式见 Helix 复用的 Ropey B-Tree，凭 `Arc<Node>` + `Arc::make_mut` 实现 8 B 快照与 99.96% 结构共享 [[23]](https://github.com/cessen/ropey/blob/master/design/design.md)[[24]](https://github.com/helix-editor/helix/blob/master/docs/architecture.md)。
 
-沿着「结构、时序、成本、演进」四维，本篇落在堆所有权与共享引用层：剖析 `Box`、`Rc`、`Arc`、`Weak`、`Cow` 布局与并发协议时序，以 `calc/18.py` 复算字节、原子延迟、僵尸滞留与分配曲线，并串起 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[3]](https://github.com/sunface/rust-course) 与 Rustonomicon [[1]](https://doc.rust-lang.org/nomicon/leaking.html)[[2]](https://doc.rust-lang.org/nomicon/arc-mutex/arc.html)，实现以 Rust 1.91.1 源码核实）。边界：`GlobalAlloc` 归 [RS-17](./17-allocator-global-alloc.md)，裸指针与布局归 [RS-19](./19-unsafe-pointer-layout.md)，内部可变性归 [RS-15](./15-cell-unsafe-cell-interior-mut.md)，内存序底层归 [RS-14](./14-atomics-memory-ordering.md)，`Drop` 归 [RS-03](./03-drop-raii-destructors.md)，Go 对照见 [GS-16](https://zyaochen.github.io/go-source-scroll/16-memory-allocator/) 与 [GS-17](https://zyaochen.github.io/go-source-scroll/17-gc-mark-barrier/)。
+沿着「结构、时序、成本、演进」四维，本篇落在堆所有权与共享引用层：剖析 `Box`、`Rc`、`Arc`、`Weak`、`Cow` 布局与并发协议时序，以 `calc/18.py` 复算字节、原子延迟、僵尸滞留与分配曲线，并串起 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[3]](https://github.com/sunface/rust-course) 与 Rustonomicon [[1]](https://doc.rust-lang.org/nomicon/leaking.html)[[2]](https://doc.rust-lang.org/nomicon/arc-mutex/arc.html)，实现以 Rust 1.91.1 源码核实）。边界：`GlobalAlloc` 归 [RS-17](./17-allocator-global-alloc.md)，裸指针与布局归 [RS-19](./19-unsafe-pointer-layout.md)，内部可变性归 [RS-15](./15-cell-unsafe-cell-interior-mut.md)，内存序底层归 [RS-14](./14-atomics-memory-ordering.md)，`Drop` 归 [RS-03](./03-drop-raii-destructors.md)。
 
 ![Rust 智能指针演进：从 1.0 计数基石到零拷贝压实](assets/18-box-rc-arc-weak/fig-01.svg)
 
@@ -299,7 +299,7 @@ struct Event<'a> {
 
 ![六种所有权与写时复制原语横向对照：布局与原子税](assets/18-box-rc-arc-weak/fig-07.svg)
 
-对照 Go 生态：Go 将逃逸对象交由运行时分配器与三色标记清除 GC 兜底（见《Go 源码长卷》[GS-16](https://zyaochen.github.io/go-source-scroll/16-memory-allocator/)、[GS-17](https://zyaochen.github.io/go-source-scroll/17-gc-mark-barrier/)），省去手选指针却付出全堆周期扫描与写屏障税（Discord Read States 迁 Rust 消除每 2 分钟 GC 尖刺的复盘见 [RS-17](./17-allocator-global-alloc.md) [[27]](https://discord.com/blog/why-discord-is-switching-from-go-to-rust)）。Rust 将成本显式化：独占选 `Box`、单线程共享选 `Rc`、多线程选 `Arc`/`triomphe::Arc`、只读优先选 `Cow`。
+对照 Go 生态：Go 将逃逸对象交由运行时分配器与三色标记清除 GC 兜底，省去手选指针却付出全堆周期扫描与写屏障税（Discord Read States 迁 Rust 消除每 2 分钟 GC 尖刺的复盘见 [RS-17](./17-allocator-global-alloc.md) [[27]](https://discord.com/blog/why-discord-is-switching-from-go-to-rust)）。Rust 将成本显式化：独占选 `Box`、单线程共享选 `Rc`、多线程选 `Arc`/`triomphe::Arc`、只读优先选 `Cow`。
 
 ---
 
@@ -375,14 +375,6 @@ struct Event<'a> {
 - [RS-14｜并发与同步｜atomic、内存序与 happens-before](./14-atomics-memory-ordering.md)：`Relaxed`/`Release`/`Acquire` 与 `fence` 硬件语义。
 - [RS-15｜并发与同步｜Cell、RefCell、UnsafeCell 与内部可变性](./15-cell-unsafe-cell-interior-mut.md)：`Rc<RefCell<T>>` 与 `Cell<usize>` 边界。
 - [RS-17｜内存与不安全｜GlobalAlloc、Box 与 jemalloc/mimalloc 替换](./17-allocator-global-alloc.md) 与 [RS-19｜内存与不安全｜裸指针、内存布局、MaybeUninit 与 Union](./19-unsafe-pointer-layout.md)：底层分配器与裸指针布局契约。
-
-兄弟书相关篇目：
-
-- [Go 源码长卷 · GS-16 内存分配器](https://zyaochen.github.io/go-source-scroll/16-memory-allocator/) 与 [GS-17 GC 标记与写屏障](https://zyaochen.github.io/go-source-scroll/17-gc-mark-barrier/)：对照运行时追踪式 GC 与显式引用计数。
-- [SRE-Runtime · 04 原生分配器与堆外内存](https://zyaochen.github.io/sre-runtime/04-native-allocators-offheap/)、[19 线上泄漏与死锁 Profiling](https://zyaochen.github.io/sre-runtime/19-online-leak-deadlock-profiling/) 与 [23 C++/Rust 原生服务 SRE](https://zyaochen.github.io/sre-runtime/23-cpp-rust-native-service-sre/)。
-- [SRE-System · 01 CPU 缓存硬件](https://zyaochen.github.io/sre-system/01-cpu-cache-hw/) 与 [03 虚拟内存与 OOM](https://zyaochen.github.io/sre-system/03-virtual-memory-oom/)。
-
----
 
 ## 参考文献
 

@@ -18,7 +18,7 @@
 - **零开销 `collect` 依托三级特化，动态擦除与特化漏洞划出双边界**：Rust Book 13.4 检索基准中迭代器链（19.23 ms）与手写 `for`（19.62 ms）仅差 -2.0% [[1]](https://doc.rust-lang.org/book/ch13-04-performance.html)。收集 1,000,000 个 `u64`（7.63 MiB）时，`TrustedLen` 将泛用回退的 19 次扩容与 8.00 MiB 重分配拷贝压至 1 次分配，`InPlaceIterable` 实现 0 新分配与 7.63 MiB 峰值内存 [[18]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/iter/traits/marker.rs)[[21]](https://github.com/rust-lang/rust/blob/1.91.1/library/alloc/src/vec/in_place_collect.rs)。反之，`Box<dyn Fn>` 阻断内联与 SIMD（10M 算例 35.0 ms vs 2.5 ms，慢 14.0×）；2021 年 `rust#85322` 与 `rust#85863/#85873` 也暴露出标准库特化在纯安全代码下被击穿的风险 [[22]](https://github.com/rust-lang/rust/issues/85322)[[23]](https://github.com/rust-lang/rust/issues/85863)。
 - **`let-else`（Rust 1.65）以 MIR 先降级 `else(!)` 扁平化控制流并提早释锁**：RFC 3137 引入可反驳模式 `let` 绑定并要求 `else` 发散 [[7]](https://rust-lang.github.io/rfcs/3137-let-else.html)[[12]](https://blog.rust-lang.org/2022/11/03/Rust-1.65.0/)；`rustc_mir_build` 将 `else` 置于外层作用域且先释放初始化临时值，规避 `if let` 延长 `MutexGuard` 死锁。
 
-沿着「结构、时序、成本、演进」四维，本篇落在语言机制层：剖析闭包与适配器布局（结构），追踪 `for` 脱糖与 `next()`/`try_fold()` 路径（时序），用 `calc/09.py` 复算体积、扩容与调用模型（成本），并贯通 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[3]](https://github.com/sunface/rust-course) 与 Rust Performance Book [[4]](https://nnethercote.github.io/perf-book/iterators.html)，细节以 Rust 1.91.1 源码核实）。边界：NLL 归 [RS-01](./01-ownership-borrow-nll.md)，协变归 [RS-02](./02-lifetimes-variance.md)，`Drop` 与 `CVE-2021-31162` 归 [RS-03](./03-drop-raii-destructors.md)，单态化归 [RS-08](./08-generics-monomorphization.md)，异步闭包归 [RS-10](./10-async-pin-await.md)，常量泛型归 [RS-20](./20-mir-borrow-checker.md)，Go 对照见 [GS-09](https://zyaochen.github.io/go-source-scroll/09-for-range-select/) 与 [GS-10](https://zyaochen.github.io/go-source-scroll/10-function-closure/)。
+沿着「结构、时序、成本、演进」四维，本篇落在语言机制层：剖析闭包与适配器布局（结构），追踪 `for` 脱糖与 `next()`/`try_fold()` 路径（时序），用 `calc/09.py` 复算体积、扩容与调用模型（成本），并贯通 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[3]](https://github.com/sunface/rust-course) 与 Rust Performance Book [[4]](https://nnethercote.github.io/perf-book/iterators.html)，细节以 Rust 1.91.1 源码核实）。边界：NLL 归 [RS-01](./01-ownership-borrow-nll.md)，协变归 [RS-02](./02-lifetimes-variance.md)，`Drop` 与 `CVE-2021-31162` 归 [RS-03](./03-drop-raii-destructors.md)，单态化归 [RS-08](./08-generics-monomorphization.md)，异步闭包归 [RS-10](./10-async-pin-await.md)，常量泛型归 [RS-20](./20-mir-borrow-checker.md)。
 
 ![Rust 闭包与迭代器十年演进：从全捕获到零开销](assets/09-closure-iterator-zero-cost/fig-01.svg)
 
@@ -397,12 +397,6 @@ assert!(v.len() <= v.capacity());      // 失败：len == 3 > cap == 2
 - [RS-03｜所有权与借用｜Drop、RAII 与析构顺序](./03-drop-raii-destructors.md) 与 [RS-04｜所有权与借用｜Edition：2015 / 2018 / 2021 / 2024 的兼容与跃迁](./04-edition-2015-2018-2021-2024.md)：`Vec::from_iter` 双释放（`CVE-2021-31162`）与跨 Edition 迁移机制。
 - [RS-07｜类型与容器｜trait、coherence 与孤儿规则](./07-trait-coherence-orphan.md) 与 [RS-08｜类型与容器｜泛型、单态化与动态分派的代价](./08-generics-monomorphization.md)：`#[fundamental]`、单态化代码膨胀与 `dyn Trait` 虚表开销。
 - [RS-10｜语言机制｜async/await、Future 与 Pin](./10-async-pin-await.md)：`AsyncFn*` 异步闭包与状态机自引用借用。
-
-兄弟书相关篇目：
-
-- [Go 源码长卷 · GS-09 for-range 与 select](https://zyaochen.github.io/go-source-scroll/09-for-range-select/) 与 [GS-10 函数与闭包](https://zyaochen.github.io/go-source-scroll/10-function-closure/)：对照 Go 1.23+ range-over-func 推送式迭代器与逃逸堆分配闭包环境的取舍。
-
----
 
 ## 参考文献
 

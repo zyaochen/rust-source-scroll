@@ -337,13 +337,6 @@ fn build_stream<'a, 'cfg>(data: &'a [u8], cfg: &'cfg Config) -> impl Iterator<It
 - [RS-15｜并发与同步｜Cell、RefCell、UnsafeCell 与内部可变性](./15-cell-unsafe-cell-interior-mut.md) 与 [RS-19｜内存与不安全｜裸指针、内存布局、MaybeUninit 与 Union](./19-unsafe-pointer-layout.md)：`UnsafeCell` 不变性、裸指针 provenance 与 niche 布局。
 - [RS-20｜编译器与规格｜MIR、borrow checker 与 Polonius](./20-mir-borrow-checker.md)：MIR 区域求解与下一代流敏感借用检查器 Polonius。
 
-兄弟书相关篇目：
-
-- [Go 源码长卷 · GS-03 逃逸分析与栈堆决策](https://zyaochen.github.io/go-source-scroll/03-escape-analysis/)：对照 Go 借逃逸分析把悬垂指针托底至 GC 堆，而 Rust 借 region 与 variance 留在零运行期成本编译期。
-- [SRE-Runtime · 23 C++ / Rust 原生服务 SRE](https://zyaochen.github.io/sre-runtime/23-cpp-rust-native-service-sre/)：从线上内存安全与零 GC 延迟视角回看编译期借用契约。
-
----
-
 ## 参考文献
 
 [1] The Rust Project Developers. The Rustonomicon: Subtyping and Variance (2025) [https://doc.rust-lang.org/nomicon/subtyping.html](https://doc.rust-lang.org/nomicon/subtyping.html)

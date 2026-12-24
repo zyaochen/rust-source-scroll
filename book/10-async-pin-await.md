@@ -18,7 +18,7 @@
 - **深层 `async fn` 嵌套与参数重复捕获可引发线性乃至指数级膨胀**：`rust#62958` 揭示 `async fn` 参数跨 `.await` 时同时占用入参与挂起变体，10 层包装器将 8,192 B 载荷放大至 8,396,796 B（8.01 MiB，预期 8,236 B 的 1,019.5×） [[22]](https://github.com/rust-lang/rust/issues/62958)。Sentry `symbolicator`（2023）与 `mitmproxy` Windows CI（`tokio#6057`）先后栈溢出，促成 Tokio 1.41.0（PR `#6826`）新增 Release 16,384 B 自动装箱阈值（Debug 维持 2,048 B） [[21]](https://swatinem.de/blog/future-size/)[[23]](https://github.com/tokio-rs/tokio/issues/6057)[[24]](https://github.com/tokio-rs/tokio/pull/6826)。
 - **惰性拉动带来「取消安全」与「Futurelock」两面代价，七年演进仍缺稳定 `AsyncDrop`**：Rust 1.75 稳定 trait 内 `async fn`（AFIT） [[11]](https://blog.rust-lang.org/2023/12/28/Rust-1.75.0/)，Rust 1.85 稳定异步闭包 `AsyncFn*` [[12]](https://blog.rust-lang.org/2025/02/20/Rust-1.85.0/)，而 `AsyncDrop`（`#126482`）在 Rust 1.91.1 仍处 Nightly [[30]](https://github.com/rust-lang/rust/issues/126482)。Oxide Omicron 在 RFD 397/400/609 中记录了 `.await` 处丢弃 `Future` 致状态损坏，以及 `select!` 停轮询 `&mut Future` 却不析构引发的 Futurelock 级联死锁 [[25]](https://rfd.shared.oxide.computer/rfd/397)[[26]](https://rfd.shared.oxide.computer/rfd/400)[[27]](https://rfd.shared.oxide.computer/rfd/609)。
 
-沿着「结构、时序、成本、演进」四维，本篇落在异步语言机制层：剖析 `Future`/`Pin` 结构与 MIR 协程时序，以 `calc/10.py` 复算判别式、双区布局、参数倍增与 10 万任务内存成本，并串起 Rust 1.33 至 1.91.1 演进（阅读地图对照《Rust 异步编程书》 [[1]](https://rust-lang.github.io/async-book/) 与《Rust 语言圣经》 [[2]](https://github.com/sunface/rust-course)，源码细节核对于 Rust 1.91.1）。边界：执行器、`RawWaker` 与 reactor 归 [RS-11](./11-executor-waker-reactor.md)，结构体 `Pin` 投影与手写自引用归 [RS-12](./12-pin-project-self-referential.md)，AFIT 静态/动态分派归 [RS-08](./08-generics-monomorphization.md)，同步闭包归 [RS-09](./09-closure-iterator-zero-cost.md)，同步锁阻塞 Tokio 归 [RS-13](./13-send-sync-mutex-channel.md)，Go 有栈协程对照见 [GS-11](https://zyaochen.github.io/go-source-scroll/11-gmp-scheduler/) 与 [GS-19](https://zyaochen.github.io/go-source-scroll/19-stack-management/)。
+沿着「结构、时序、成本、演进」四维，本篇落在异步语言机制层：剖析 `Future`/`Pin` 结构与 MIR 协程时序，以 `calc/10.py` 复算判别式、双区布局、参数倍增与 10 万任务内存成本，并串起 Rust 1.33 至 1.91.1 演进（阅读地图对照《Rust 异步编程书》 [[1]](https://rust-lang.github.io/async-book/) 与《Rust 语言圣经》 [[2]](https://github.com/sunface/rust-course)，源码细节核对于 Rust 1.91.1）。边界：执行器、`RawWaker` 与 reactor 归 [RS-11](./11-executor-waker-reactor.md)，结构体 `Pin` 投影与手写自引用归 [RS-12](./12-pin-project-self-referential.md)，AFIT 静态/动态分派归 [RS-08](./08-generics-monomorphization.md)，同步闭包归 [RS-09](./09-closure-iterator-zero-cost.md)，同步锁阻塞 Tokio 归 [RS-13](./13-send-sync-mutex-channel.md)。
 
 ![Rust 异步七年演进：Pin 奠基、await 成型与闭包补齐](assets/10-async-pin-await/fig-01.svg)
 
@@ -274,7 +274,7 @@ $$S_0 = 8{,}196\ \text{B}, \qquad S_{k+1} = 2 S_k + 4$$
 
 Rust 1.75 稳定 trait 内 `async fn`（AFIT）与 RPITIT，告别了 `#[async_trait]` 的强制堆装箱，但在 Rust 1.91.1 中仍默认不支持 `dyn` 对象安全且多线程场景需显式标注 `+ Send` [[11]](https://blog.rust-lang.org/2023/12/28/Rust-1.75.0/)。Rust 1.85 稳定异步闭包 `async || {}` 与 `AsyncFn`/`AsyncFnMut`/`AsyncFnOnce`（借关联类型 `CallRefFuture<'a>` 允许返回的 Future 借用闭包环境），补齐了高阶异步回调缺口 [[12]](https://blog.rust-lang.org/2025/02/20/Rust-1.85.0/)。
 
-对照 Go 有栈协程（[GS-11](https://zyaochen.github.io/go-source-scroll/11-gmp-scheduler/)、[GS-19](https://zyaochen.github.io/go-source-scroll/19-stack-management/)）：goroutine 初始 2 KiB 栈按需动态翻倍搬移并重写栈指针，无需 `Pin` 与函数染色，代价是绑定运行时调度器与 GC；Rust 以无运行时、无 GC 与 `#![no_std]` 换取对内存字节的极致掌控，相应地把布局预算与取消安全交还给工程师。
+对照 Go 有栈协程：goroutine 初始 2 KiB 栈按需动态翻倍搬移并重写栈指针，无需 `Pin` 与函数染色，代价是绑定运行时调度器与 GC；Rust 以无运行时、无 GC 与 `#![no_std]` 换取对内存字节的极致掌控，相应地把布局预算与取消安全交还给工程师。
 
 ---
 
@@ -345,14 +345,6 @@ Rust 1.75 稳定 trait 内 `async fn`（AFIT）与 RPITIT，告别了 `#[async_t
 - [RS-11｜语言机制｜executor、Waker 与 reactor 的内部](./11-executor-waker-reactor.md)：`RawWakerVTable` 布局、任务队列与 epoll/kqueue 唤醒链路。
 - [RS-12｜语言机制｜Pin/Projection 与自引用结构](./12-pin-project-self-referential.md)：结构体字段级安全投影、`pin-project-lite` 与 `Stream`。
 - [RS-13｜并发与同步｜Send、Sync、Mutex 与 channel 的实现](./13-send-sync-mutex-channel.md)：`!Send` 守卫阻断跨 `.await` 与同步锁卡死 Tokio 工作池的复盘。
-
-兄弟书相关篇目：
-
-- [Go 源码长卷 · GS-11 GMP 调度器](https://zyaochen.github.io/go-source-scroll/11-gmp-scheduler/) 与 [GS-19 栈管理与动态扩缩容](https://zyaochen.github.io/go-source-scroll/19-stack-management/)：对照 Go 有栈协程自动扩容与 Rust 无栈状态机。
-- [SRE-Runtime · 06 事件循环、异步运行时与 GIL](https://zyaochen.github.io/sre-runtime/06-event-loop-async-gil/) 与 [23 C++/Rust 原生服务 SRE](https://zyaochen.github.io/sre-runtime/23-cpp-rust-native-service-sre/)：异步服务线上过载、长 poll 与资源治理。
-- [SRE-System · 03 虚拟内存、栈保护页与 OOM](https://zyaochen.github.io/sre-system/03-virtual-memory-oom/)：栈保护页与 `__rust_probestack` 底层机制。
-
----
 
 ## 参考文献
 

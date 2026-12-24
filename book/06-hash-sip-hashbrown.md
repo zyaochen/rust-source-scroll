@@ -18,7 +18,7 @@
 - **三角数探测、窗口墓碑判定与 50% 原地重整构成开放寻址闭环**：`ProbeSeq` 按 $`k(k+1)/2 \cdot W \bmod 2^m`$ 不重不漏访问全表分组 [[18]](https://fgiesen.wordpress.com/2015/02/22/triangular-numbers-mod-2n/)；`erase` 仅在连续满/删跨满 `Group::WIDTH` 时留墓碑；`growth_left` 归零且存活项不超有效容量 50% 时执行零分配 `rehash_in_place` 并挂 Drop guard 防 panic 泄漏 [[7]](https://github.com/rust-lang/hashbrown/blob/v0.15.5/src/raw/mod.rs)。Rust 1.86 同步稳定了 `HashMap::get_disjoint_mut` [[15]](https://blog.rust-lang.org/2025/04/03/Rust-1.86.0/)。
 - **非随机哈希与迭代序依赖是线上两类高发事故**：独立 `hashbrown 0.15` 私有化 `RawTable` 改推 `HashTable` 并换默认 `foldhash`，而 `0.15.0` 的 `borsh` 特性因按迭代序编码触发 `RUSTSEC-2024-0402` 并被撤回 [[11]](https://github.com/rust-lang/hashbrown/blob/v0.15.5/CHANGELOG.md)[[23]](https://rustsec.org/advisories/RUSTSEC-2024-0402.html)[[26]](https://github.com/orlp/foldhash)；无随机 `FxHashSet` 同序反序列化会在目标表扩容阶段制造前缀饱和，10M–80M 耗时自 5 s 增至 219 s [[22]](https://morestina.net/1843/the-stable-hashmap-trap)。
 
-沿「结构、时序、成本、演进」四维，本篇落在容器映射层：剖析 `SipHasher13`、`RandomState` 与 `hashbrown 0.15.5` `RawTable` 布局与状态时序，以 `calc/06.py` 复算 ARX 轮数、堆分配字节、探测分布与同序放大倍数，串联 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[1]](https://github.com/sunface/rust-course) 与标准库文档 [[6]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/collections/hash/map.rs)，实现全部回源源码核实）。边界：`Vec`/`String` 归 [RS-05](./05-vec-string-slice-memory.md)，`Drop` 守卫归 [RS-03](./03-drop-raii-destructors.md)，`Mutex<HashMap>` 并发争用归 [RS-13](./13-send-sync-mutex-channel.md)，`thread_local!` 归 [RS-16](./16-thread-tls-localkey.md)，Go SwissTable 对照见 [GS-06](https://zyaochen.github.io/go-source-scroll/06-map-swisstable/)。
+沿「结构、时序、成本、演进」四维，本篇落在容器映射层：剖析 `SipHasher13`、`RandomState` 与 `hashbrown 0.15.5` `RawTable` 布局与状态时序，以 `calc/06.py` 复算 ARX 轮数、堆分配字节、探测分布与同序放大倍数，串联 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[1]](https://github.com/sunface/rust-course) 与标准库文档 [[6]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/collections/hash/map.rs)，实现全部回源源码核实）。边界：`Vec`/`String` 归 [RS-05](./05-vec-string-slice-memory.md)，`Drop` 守卫归 [RS-03](./03-drop-raii-destructors.md)，`Mutex<HashMap>` 并发争用归 [RS-13](./13-send-sync-mutex-channel.md)，`thread_local!` 归 [RS-16](./16-thread-tls-localkey.md)。
 
 ![Rust HashMap 四代演进：从 SipHash-2-4 到 hashbrown](assets/06-hash-sip-hashbrown/fig-01.svg)
 
@@ -272,7 +272,7 @@ self.set_ctrl(index, ctrl);
 | `bincode::serialize()` | 0.07 s | 0.08 s | 基本持平（顺序扫桶） |
 | `bincode::deserialize()` | 1.11 s | 5.21 s | 反慢 4.7×，随规模趋近二次退化 |
 
-对照 Go 1.24+ SwissTable `map`（详见《Go 源码长卷》[GS-06](https://zyaochen.github.io/go-source-scroll/06-map-swisstable/)）：Go 固定 8 槽分组配目录分片增量扩容压平单次扩容毛刺，运行时托管随机种子并在每次 `range` 随机挑起始槽；Rust 坚持零运行时与单块紧凑连续数组（无目录二级跳转与 GC 写屏障），将安全与极速的取舍显式交给泛型参数 `S`。
+对照 Go 1.24+ SwissTable `map`：Go 固定 8 槽分组配目录分片增量扩容压平单次扩容毛刺，运行时托管随机种子并在每次 `range` 随机挑起始槽；Rust 坚持零运行时与单块紧凑连续数组（无目录二级跳转与 GC 写屏障），将安全与极速的取舍显式交给泛型参数 `S`。
 
 ### 4.3 选型决策与 `BTreeMap` / `IndexMap` 边界
 
@@ -352,14 +352,6 @@ self.set_ctrl(index, ctrl);
 - [RS-05｜类型与容器｜Vec、String、slice、str 的内存长相与增长策略](./05-vec-string-slice-memory.md)：连续数组扩容几何、`String` UTF-8 不变量与预分配对照。
 - [RS-13｜并发与同步｜Send、Sync、Mutex 与 channel 的实现](./13-send-sync-mutex-channel.md)：多线程 `Mutex<HashMap>` 与锁分片争用分析。
 - [RS-16｜并发与同步｜线程局部存储与 thread_local](./16-thread-tls-localkey.md)：`RandomState` 依赖的 `thread_local!` 初始化与访问代价。
-
-兄弟书相关篇目：
-
-- [Go 源码长卷 · GS-06 map 与 SwissTable](https://zyaochen.github.io/go-source-scroll/06-map-swisstable/)：对照 Go 1.24+ SwissTable 8 槽分组、增量扩容与运行时随机迭代起始槽。
-- [SRE-Runtime · 11 序列化与载荷放大](https://zyaochen.github.io/sre-runtime/11-serialization-payload-amplification/) 与 [12 正则、解析器与 CPU DoS](https://zyaochen.github.io/sre-runtime/12-regex-parsers-cpu-dos/)：反序列化限容、算法复杂度 DoS 防护与背压隔离。
-- [SRE-System · 01 CPU 缓存硬件](https://zyaochen.github.io/sre-system/01-cpu-cache-hw/)：缓存行、SIMD 加载与 DRAM 随机访存延迟模型。
-
----
 
 ## 参考文献
 

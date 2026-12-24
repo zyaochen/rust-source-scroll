@@ -18,7 +18,7 @@
 - **`Allocator` 历经十年于 Rust 1.100 稳定核心 MVP，带状态注入有显式字节税**：Rust 1.91.1 源码中 `allocator_api`（`#32838`）仍为 Nightly [[9]](https://github.com/rust-lang/rust/issues/32838)；2026 年 9 月 PR `#156882` 合入并在 Rust 1.100（2026-11）稳定 `Allocator`、`Global`、`System` 与 `Vec<T, A>` / `Box<T, A>` [[6]](https://blog.rust-lang.org/2026/11/12/Rust-1.100.0/)[[10]](https://github.com/rust-lang/rust/pull/156882)。100 万个 `Box<u64>` 附带 8 B `&Bump` 令指针本身从 7.6 MiB 增至 15.3 MiB（+100.0%）。
 - **替换分配器取决于目标库、并发度与足迹红线**：静态多线程 `musl` 受全局锁 `futex` 争用拖累（6 核慢 6.94×、48 核 691.7×） [[25]](https://nickb.dev/blog/default-musl-allocator-considered-harmful-to-performance/)，换 `mimalloc`（`>= 0.1.39` 避开 `RUSTSEC-2022-0094`） [[28]](https://rustsec.org/advisories/RUSTSEC-2022-0094.html) 或 `tikv-jemallocator` 收效直接；长周期 `glibc` 服务现阶梯 RSS 时换 `jemalloc` 开 `background_thread:true` 稳水位 [[26]](https://www.svix.com/blog/heap-fragmentation-in-rust-applications/)[[20]](https://github.com/jemalloc/jemalloc/blob/dev/TUNING.md)；但要求单进程 `<= 5 MiB` 的微虚机（如 Firecracker）保留系统 `musl` [[27]](https://github.com/firecracker-microvm/firecracker/blob/main/SPECIFICATION.md)。
 
-沿着「结构、时序、成本、演进」四维，本篇落在内存与分配器层：拆解 `Layout`、`GlobalAlloc`、`Box<T, A>` 与 `Allocator` 结构与链接时序，以 `calc/17.py` 复算对齐税、扩容复制、Arena 缩放与碎片留存成本，并串起 Rust 1.0 至 1.91.1 及 1.100 演进（阅读地图对照 Rustonomicon [[1]](https://doc.rust-lang.org/nomicon/vec/vec-alloc.html) 与《Rust 语言圣经》[[2]](https://github.com/sunface/rust-course)，细节均以 Rust 1.91.1 源码及一手文档核实）。边界：`Drop` 归 [RS-03](./03-drop-raii-destructors.md)，`Vec` 增长归 [RS-05](./05-vec-string-slice-memory.md)，`Rc`/`Arc`/`Cow` 归 [RS-18](./18-box-rc-arc-weak.md)，裸指针与 `MaybeUninit` 归 [RS-19](./19-unsafe-pointer-layout.md)，Go 分配器对照见 [GS-16](https://zyaochen.github.io/go-source-scroll/16-memory-allocator/)，线上原生分配器与虚拟内存见 [SRE-Runtime 04](https://zyaochen.github.io/sre-runtime/04-native-allocators-offheap/) 与 [SRE-System 03](https://zyaochen.github.io/sre-system/03-virtual-memory-oom/)。
+沿着「结构、时序、成本、演进」四维，本篇落在内存与分配器层：拆解 `Layout`、`GlobalAlloc`、`Box<T, A>` 与 `Allocator` 结构与链接时序，以 `calc/17.py` 复算对齐税、扩容复制、Arena 缩放与碎片留存成本，并串起 Rust 1.0 至 1.91.1 及 1.100 演进（阅读地图对照 Rustonomicon [[1]](https://doc.rust-lang.org/nomicon/vec/vec-alloc.html) 与《Rust 语言圣经》[[2]](https://github.com/sunface/rust-course)，细节均以 Rust 1.91.1 源码及一手文档核实）。边界：`Drop` 归 [RS-03](./03-drop-raii-destructors.md)，`Vec` 增长归 [RS-05](./05-vec-string-slice-memory.md)，`Rc`/`Arc`/`Cow` 归 [RS-18](./18-box-rc-arc-weak.md)，裸指针与 `MaybeUninit` 归 [RS-19](./19-unsafe-pointer-layout.md)。
 
 ![Rust 分配器十年演进：从默认 jemalloc 到 Allocator 稳定](assets/17-allocator-global-alloc/fig-01.svg)
 
@@ -365,14 +365,6 @@ static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 - [RS-13｜并发与同步｜Send、Sync、Mutex 与 channel 的实现](./13-send-sync-mutex-channel.md)：多线程同步原语与锁争用排查。
 - [RS-18｜内存与不安全｜Box、Rc、Arc、Weak 与 COW](./18-box-rc-arc-weak.md)：引用计数堆块布局与 `Cow` 零分配读路径。
 - [RS-19｜内存与不安全｜裸指针、内存布局、MaybeUninit 与 Union](./19-unsafe-pointer-layout.md)：`NonNull`、对齐与 `MaybeUninit` 契约。
-
-兄弟书相关篇目：
-
-- [Go 源码长卷 · GS-16 内存分配器](https://zyaochen.github.io/go-source-scroll/16-memory-allocator/)：对照 Go `mcache`/`mcentral`/`mheap` 与扫描式 GC。
-- [SRE-Runtime · 04 原生分配器与堆外内存](https://zyaochen.github.io/sre-runtime/04-native-allocators-offheap/)、[19 线上泄漏与死锁 Profiling](https://zyaochen.github.io/sre-runtime/19-online-leak-deadlock-profiling/) 与 [23 C++/Rust 原生服务 SRE](https://zyaochen.github.io/sre-runtime/23-cpp-rust-native-service-sre/)。
-- [SRE-System · 03 虚拟内存与 OOM](https://zyaochen.github.io/sre-system/03-virtual-memory-oom/) 与 [13 沙箱与微虚机](https://zyaochen.github.io/sre-system/13-sandbox-microvm/)。
-
----
 
 ## 参考文献
 

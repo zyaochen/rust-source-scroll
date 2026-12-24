@@ -18,7 +18,7 @@
 - **过程宏四段成本既阻断冷构建流水线，又在增量重编放大代码量**：宿主机动态库在 `cargo check` 下仍需全量代码生成，阻断下游并发形成 `syn`/`serde` CPU 空洞 [[24]](https://matklad.github.io/2021/09/04/fast-rust-builds.html)。Nethercote（2025）用 `-Zmacro-stats` 实测双字段 `Point`：`serde::Deserialize` 产 159 行 / 8,622 B（为 `Serialize` 6.9× 行数、8.6× 字节），`#[tracing::instrument]` 联同 20 个辅助宏单函数展开 232 行 / 9,598 B；约 10 万行项目展开后翻 3 倍以上，裁减后编译降约 20% [[23]](https://nnethercote.github.io/2025/06/26/how-much-code-does-that-proc-macro-generate.html)。
 - **无沙箱宿主机执行与 IDE 增量需求催生跨进程隔离与供应链审计**：过程宏拥宿主机全权限（`RUSTSEC-2021-0077`），生成 `unsafe` 的布局假设在 Rust 1.80 引爆内存破坏（`RUSTSEC-2024-0346`），`serde_derive` 1.0.172–1.0.183 预编译二进制触发回退 [[27]](https://github.com/serde-rs/serde/issues/2538)[[28]](https://github.com/serde-rs/serde/releases/tag/v1.0.184)[[29]](https://rustsec.org/advisories/RUSTSEC-2024-0346.html)[[30]](https://rustsec.org/advisories/RUSTSEC-2021-0077.html)。`rust-analyzer` 以 `salsa` 加 `proc-macro-srv` 独立子进程隔离崩溃 [[25]](https://rust-analyzer.github.io/blog/2020/07/20/three-architectures-for-responsive-ide.html)[[26]](https://github.com/rust-lang/rust-analyzer/blob/master/docs/book/src/contributing/architecture.md)。
 
-沿着「结构、时序、成本、演进」四维，本篇落在编译前端与语法扩展层：解剖上述数据结构与展开时序，以 `calc/22.py` 复算位段、折半限深、TT Muncher 二次方放大、百结构体膨胀与冷热模型，串联 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[3]](https://github.com/sunface/rust-course) 与 Rust Reference [[2]](https://doc.rust-lang.org/reference/procedural-macros.html)，细节均以 Rust 1.91.1 源码核实）。边界：Edition 归 [RS-04](./04-edition-2015-2018-2021-2024.md)，单态化归 [RS-08](./08-generics-monomorphization.md)，MIR/borrowck 归 [RS-20](./20-mir-borrow-checker.md)，Cargo 与 `build.rs` 归 [RS-21](./21-cargo-crates-mvs.md)；Go 对照见 [GS-01](https://zyaochen.github.io/go-source-scroll/01-compile-frontend/)、[GS-04](https://zyaochen.github.io/go-source-scroll/04-directives-codegen/)，供应链与 CI 归 [SRE-Security 16](https://zyaochen.github.io/sre-security/16-supply-chain-slsa-sigstore/)、[SRE-Platform 05](https://zyaochen.github.io/sre-platform/05-cicd-pipeline-resilience/)。
+沿着「结构、时序、成本、演进」四维，本篇落在编译前端与语法扩展层：解剖上述数据结构与展开时序，以 `calc/22.py` 复算位段、折半限深、TT Muncher 二次方放大、百结构体膨胀与冷热模型，串联 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[3]](https://github.com/sunface/rust-course) 与 Rust Reference [[2]](https://doc.rust-lang.org/reference/procedural-macros.html)，细节均以 Rust 1.91.1 源码核实）。边界：Edition 归 [RS-04](./04-edition-2015-2018-2021-2024.md)，单态化归 [RS-08](./08-generics-monomorphization.md)，MIR/borrowck 归 [RS-20](./20-mir-borrow-checker.md)，Cargo 与 `build.rs` 归 [RS-21](./21-cargo-crates-mvs.md)。
 
 ![Rust 宏系统十年演进：从文本规则到令牌流过程宏](assets/22-macros-decl-proc/fig-01.svg)
 
@@ -393,13 +393,6 @@ $$
 - [RS-19｜内存与不安全｜裸指针、内存布局、MaybeUninit 与 Union](./19-unsafe-pointer-layout.md)：`#[repr(C)]` 与 `#[repr(packed)]` 字段重排规则。
 - [RS-20｜编译器与规格｜MIR、borrow checker 与 Polonius](./20-mir-borrow-checker.md)：宏展开回填 AST 之后的 HIR/THIR/MIR 编译管线。
 - [RS-21｜编译器与规格｜Cargo、crate 解算与 MVS 树](./21-cargo-crates-mvs.md)：Feature Unification 对 `syn` 特性的传染及 `build.rs` 构建脚本。
-
-兄弟书相关篇目：
-
-- [Go 源码长卷 · GS-01 编译前端](https://zyaochen.github.io/go-source-scroll/01-compile-frontend/) 与 [GS-04 编译指令与代码生成](https://zyaochen.github.io/go-source-scroll/04-directives-codegen/)：对照 Go 放弃语言内宏、采用 `go:generate` 的编译速度取舍。
-- [SRE-Security · 16 供应链安全、SLSA 与 Sigstore](https://zyaochen.github.io/sre-security/16-supply-chain-slsa-sigstore/) 与 [SRE-Platform · 05 CI/CD 流水线韧性](https://zyaochen.github.io/sre-platform/05-cicd-pipeline-resilience/)。
-
----
 
 ## 参考文献
 

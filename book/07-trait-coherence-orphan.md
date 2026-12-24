@@ -18,7 +18,7 @@
 - **`#[fundamental]` 与投影孤儿漏洞倒逼标准库落地负向实现与双轨兼容**：2019 年 `rust-lang/rust#66544` 借 `&T`/`&mut T` 的 `#[fundamental]` 豁免在纯安全代码中击穿 `Pin`，最终以 `core` 的 `!DerefMut for &T` 与 `!Clone for &mut T` 封堵 [[23]](https://github.com/rust-lang/rust/issues/66544)[[21]](https://github.com/rust-lang/rust/blob/1.91.1/library/core/src/ops/deref.rs)[[24]](https://doc.rust-lang.org/beta/unstable-book/language-features/negative-impls.html)。针对关联类型投影漏洞（`#99554`），`Rust 1.80` 落地 `Proper`/`Compat` 双模式并发出 `#124559` 警告以缓冲 `diesel` [[16]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_next_trait_solver/src/coherence.rs)[[25]](https://github.com/rust-lang/rust/issues/124559)。
 - **新 trait 求解器自 `Rust 1.84` 接管 coherence，但经历了循环挂起与增量回归治理**：2024 年 4 月 FCP 后团队先后解决递归 auto-trait 爆炸与 `nalgebra` 挂起，2025 年 1 月 9 日在 `Rust 1.84` 开启 `NextSolverConfig.coherence = true`，并于 21 天后发 `Rust 1.84.1` 修复增量重编译误报 overlapping impls 与编译变慢回归 [[12]](https://blog.rust-lang.org/inside-rust/2024/12/04/trait-system-refactor-initiative/)[[13]](https://blog.rust-lang.org/2025/01/09/Rust-1.84.0/)[[14]](https://blog.rust-lang.org/2025/01/30/Rust-1.84.1/)。
 
-沿着「结构、时序、成本、演进」四维，本篇落在类型系统与跨 Crate 契约层：剖析 `VtblEntry`、`Children` 特化图与 `OrphanChecker` 结构，追踪 `overlapping_impls` 与 `orphan_check_trait_ref` 时序，以 `calc/07.py` 复算 vtable 字节、分桶比对对数与多态足迹，并串起 `Rust 1.0` 至 `Rust 1.91.1` 演进（阅读地图对照《Rust 语言圣经》[[4]](https://github.com/sunface/rust-course) 与 The Rustonomicon [[5]](https://doc.rust-lang.org/nomicon/)，细节以 `Rust 1.91.1` 源码核实）。边界：单态化基准、对象安全细则与 AFIT/RPITIT 归 [RS-08](./08-generics-monomorphization.md)，`Fn`/`Iterator` 归 [RS-09](./09-closure-iterator-zero-cost.md)，`Send`/`Sync` 归 [RS-13](./13-send-sync-mutex-channel.md)，全局新求解器归 [RS-20](./20-mir-borrow-checker.md)，Go 接口对照见 [GS-07](https://zyaochen.github.io/go-source-scroll/07-interface-reflect/)。
+沿着「结构、时序、成本、演进」四维，本篇落在类型系统与跨 Crate 契约层：剖析 `VtblEntry`、`Children` 特化图与 `OrphanChecker` 结构，追踪 `overlapping_impls` 与 `orphan_check_trait_ref` 时序，以 `calc/07.py` 复算 vtable 字节、分桶比对对数与多态足迹，并串起 `Rust 1.0` 至 `Rust 1.91.1` 演进（阅读地图对照《Rust 语言圣经》[[4]](https://github.com/sunface/rust-course) 与 The Rustonomicon [[5]](https://doc.rust-lang.org/nomicon/)，细节以 `Rust 1.91.1` 源码核实）。边界：单态化基准、对象安全细则与 AFIT/RPITIT 归 [RS-08](./08-generics-monomorphization.md)，`Fn`/`Iterator` 归 [RS-09](./09-closure-iterator-zero-cost.md)，`Send`/`Sync` 归 [RS-13](./13-send-sync-mutex-channel.md)，全局新求解器归 [RS-20](./20-mir-borrow-checker.md)。
 
 ![Rust Coherence 十年演进：从 RFC 1023 到新求解器](assets/07-trait-coherence-orphan/fig-01.svg)
 
@@ -244,7 +244,7 @@ impl<T> dep::Convert<Local<T>, T> for Vec<T> {}
 3. **反转参数位（库设计期）**：把下游最常自定义的类型放进 `Self` 或前置参数，避免未覆盖参数排在本地类型前；`RFC 2451` 原文记录 Diesel ORM 即借此把 `T: NativeSqlType<DB>` 改为 `DB: HasSqlType<T>` [[10]](https://rust-lang.github.io/rfcs/2451-re-rebalancing-coherence.html)。
 4. **Sealed Trait**：通过私有模块超特征 `private::Sealed` 封闭外部实现权，保留上游后续无痛增删方法与修改签名的 SemVer 自由。
 
-与 Go 结构化隐式接口（见《Go 源码长卷》[GS-07](https://zyaochen.github.io/go-source-scroll/07-interface-reflect/)）对照：Go 无孤儿规则，类型只要方法集匹配即隐式实现接口，并在运行期用 `runtime.itab` 哈希表缓存 16 B `iface` 映射；相应地，Go 放弃了为外部类型追加 trait 方法、关联类型以及依托全局唯一实现支撑的零开销静态单态化（如 `BTreeMap` 的 `Ord` 唯一排序契约）。
+与 Go 结构化隐式接口对照：Go 无孤儿规则，类型只要方法集匹配即隐式实现接口，并在运行期用 `runtime.itab` 哈希表缓存 16 B `iface` 映射；相应地，Go 放弃了为外部类型追加 trait 方法、关联类型以及依托全局唯一实现支撑的零开销静态单态化（如 `BTreeMap` 的 `Ord` 唯一排序契约）。
 
 ![绕行孤儿规则与跨语言接口方案横向对照](assets/07-trait-coherence-orphan/fig-07.svg)
 
@@ -322,13 +322,6 @@ impl<T> dep::Convert<Local<T>, T> for Vec<T> {}
 - [RS-12｜语言机制｜Pin/Projection 与自引用结构](./12-pin-project-self-referential.md)：`Pin<Ptr>` 不可移动不变量与结构投影安全。
 - [RS-13｜并发与同步｜Send、Sync、Mutex 与 channel 的实现](./13-send-sync-mutex-channel.md)：`Send`/`Sync` auto trait 推导、负面实现与手写 `unsafe impl` 边界。
 - [RS-20｜编译器与规格｜MIR、borrow checker 与 Polonius](./20-mir-borrow-checker.md)：新一代 trait 求解器全局化路线与借用检查器演进。
-
-兄弟书相关篇目：
-
-- [Go 源码长卷 · GS-07 interface 与 reflect 的运行时布局](https://zyaochen.github.io/go-source-scroll/07-interface-reflect/)：对照 Go 隐式结构接口、16 B `iface` 与运行期 `runtime.itab` 缓存表。
-- [Go 源码长卷 · GS-01 编译前端与类型检查](https://zyaochen.github.io/go-source-scroll/01-compile-frontend/)：对照 Go 编译前端与 Rust `rustc_hir_analysis` 分工。
-
----
 
 ## 参考文献
 
