@@ -18,7 +18,7 @@
 - **虚表单次开销约 2.0–6.5 ns，在微秒级缓冲 I/O 边界被稀释至 0.7% 以下**：1 亿次 1.0 ns 小调用下，内联泛型耗时 50.0–100.0 ms，`dyn` 单态热命中 300.0 ms、多态误预测 750.0 ms（7.50×）；而 1,000 ns（1 µs）调用体上虚表税仅占 0.20%–0.65% [[25]](https://nickb.dev/blog/the-dark-side-of-inlining-and-monomorphization/)。
 - **`#[inline(always)]` 在百行函数上是膨胀源，AFIT 暂不满足 `dyn` 兼容**：Rust 1.91.1 MIR 内联器仍守阈值，但 `mono.rs` 连 `-O0` 都强走 `LocalCopy` 且 LLVM 侧强展开，`pdx.tools` 300 行词法器加此标注把 `Country::deserialize` 扩至 135,861 B（3.7×） [[20]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_middle/src/mir/mono.rs)[[21]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_mir_transform/src/inline.rs)[[25]](https://nickb.dev/blog/the-dark-side-of-inlining-and-monomorphization/)；Rust 1.75 AFIT/RPITIT 走匿名 GAT 静态降糖不兼容 `dyn`，Pingora `#509` 仍需保留 `async-trait` [[10]](https://blog.rust-lang.org/2023/12/21/async-fn-rpit-in-traits/)[[29]](https://github.com/cloudflare/pingora/issues/509)。
 
-沿着「结构、时序、成本、演进」四维，本篇落在类型与容器层：解剖 `rustc_monomorphize`、`VtblEntry`、`dyn_compatibility` 与 MIR 内联器结构与时序，以 `calc/08.py` 复算 100 类处理器体积、1 亿次调用延迟、64 位虚表几何与 32 KiB L1i 占比，并串联 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[2]](https://github.com/sunface/rust-course) 与 Rust Reference [[1]](https://doc.rust-lang.org/reference/types/trait-object.html)，细节以 Rust 1.91.1 一手源码与 RFC 核实）。边界：trait 一致性与孤儿规则归 [RS-07](./07-trait-coherence-orphan.md)，闭包与迭代器归 [RS-09](./09-closure-iterator-zero-cost.md)，`async`/`Pin` 归 [RS-10](./10-async-pin-await.md)，MIR 与求解器归 [RS-20](./20-mir-borrow-checker.md)，Go 接口与字典对照见 [GS-07](https://zyaochen.github.io/go-source-scroll/07-interface-reflect/)。
+沿着「结构、时序、成本、演进」四维，本篇落在类型与容器层：解剖 `rustc_monomorphize`、`VtblEntry`、`dyn_compatibility` 与 MIR 内联器结构与时序，以 `calc/08.py` 复算 100 类处理器体积、1 亿次调用延迟、64 位虚表几何与 32 KiB L1i 占比，并串联 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[2]](https://github.com/sunface/rust-course) 与 Rust Reference [[1]](https://doc.rust-lang.org/reference/types/trait-object.html)，细节以 Rust 1.91.1 一手源码与 RFC 核实）。边界：trait 一致性与孤儿规则归 [RS-07](./07-trait-coherence-orphan.md)，闭包与迭代器归 [RS-09](./09-closure-iterator-zero-cost.md)，`async`/`Pin` 归 [RS-10](./10-async-pin-await.md)，MIR 与求解器归 [RS-20](./20-mir-borrow-checker.md)。
 
 ![Rust 泛型与分派十年演进：从单态化到上转](assets/08-generics-monomorphization/fig-01.svg)
 
@@ -363,14 +363,6 @@ Rust 1.86 同步收紧了裸胖指针不变量：因为 `*const dyn Sub -> *cons
 - [RS-09｜语言机制｜闭包、迭代器与零开销抽象](./09-closure-iterator-zero-cost.md)：单态化如何将迭代器适配器链与闭包捕获内联折叠。
 - [RS-10｜语言机制｜async/await、Future 与 Pin](./10-async-pin-await.md)：`async fn` 状态机体积膨胀与 `Pin<Box<dyn Future>>` 装箱代价。
 - [RS-20｜编译器与规格｜MIR、borrow checker 与 Polonius](./20-mir-borrow-checker.md)：MIR 流水线与新 trait 求解器。
-
-兄弟书相关篇目：
-
-- [Go 源码长卷 · GS-07 interface 与 reflect](https://zyaochen.github.io/go-source-scroll/07-interface-reflect/) 与 [GS-04 编译指令与代码生成](https://zyaochen.github.io/go-source-scroll/04-directives-codegen/)：对照 Go 的 `itab` 接口表与 GCShape 字典泛型路线。
-- [SRE-Runtime · 18 运行时配置加载与 SDK 膨胀](https://zyaochen.github.io/sre-runtime/18-runtime-config-reload-sdk-bloat/) 与 [23 C++/Rust 原生服务 SRE](https://zyaochen.github.io/sre-runtime/23-cpp-rust-native-service-sre/)：原生二进制体积、LTO 与线上指令缓存调优。
-- [SRE-System · 01 CPU 缓存硬件](https://zyaochen.github.io/sre-system/01-cpu-cache-hw/)：L1i/L1d 缓存行几何、分支目标缓冲（BTB）与取指微架构成本。
-
----
 
 ## 参考文献
 

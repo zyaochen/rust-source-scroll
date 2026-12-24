@@ -18,7 +18,7 @@
 - **Polonius 经两代重构，于 2026 年 8 月在 Nightly 默认开启 Alpha**：2018 年原型（Rust 1.91.1 `-Zpolonius=legacy`）向 Datafrog 导出 18 张 `.facts` 表，逐点子集闭包上界 $`O(|P| \cdot |O|^2)`$，1,200 点函数可达 308.99 MiB（约 309.0 MiB） [[10]](https://smallcultfollowing.com/babysteps/blog/2018/04/27/an-alias-based-formulation-of-the-borrow-checker/)[[15]](https://blog.rust-lang.org/2026/08/04/enabling-polonius-alpha-on-nightly/)。2023 年改道树内实现（`-Zpolonius=next`），以 `LocalizedNode` 与 `logical_edges` 虚拟化全点约束，将物理边数压缩 23.5×–1,562.5×，2026 年 8 月 4 日以 Polonius Alpha 默认登 Nightly（借用密集 crate 仍见 2–3× 尾损） [[11]](https://smallcultfollowing.com/babysteps/blog/2023/09/22/polonius-part-1/)[[18]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_borrowck/src/polonius/mod.rs)[[15]](https://blog.rust-lang.org/2026/08/04/enabling-polonius-alpha-on-nightly/)。
 - **新 trait solver 与 MIR 优化器共守编译器正确性底线**：`rustc_next_trait_solver` 自 Rust 1.84 接管 coherence，2026 年 8 月 21 日默认登陆 Nightly 全局路径（修逾 200 issue、`datafusion` 快超 8×）并与 Polonius 联跑阻塞 CI [[9]](https://rustc-dev-guide.rust-lang.org/solve/trait-solving.html)[[14]](https://blog.rust-lang.org/inside-rust/2024/12/04/trait-system-refactor-initiative/)[[16]](https://blog.rust-lang.org/2026/08/21/enabling-next-solver-on-nightly/)；Rust 1.41.1、1.80.1 与 1.96.1 三次紧急点版本则印证 MIR typeck 与优化 pass 的前提失守会直接制造健全性漏洞或误编译 [[20]](https://blog.rust-lang.org/2020/02/27/Rust-1.41.1/)[[21]](https://blog.rust-lang.org/2024/08/08/Rust-1.80.1/)[[23]](https://blog.rust-lang.org/2026/06/30/Rust-1.96.1/)。
 
-沿着「结构、时序、成本、演进」四维，本篇落在「编译器与规格」层：拆解 MIR CFG 与 `LocalizedOutlivesConstraint` 结构，追踪 `MirPhase` 与 `mir_borrowck` 时序，以 `calc/20.py` 复算 Problem Case #3 覆盖率、三代求解器规模、IEEE 754 位模式与 2–3× 尾损下的 CI 成本，并串联 Rust 1.0 至 1.91.1 源码与 2026 年 Nightly 演进。边界：Move/借用冲突/两阶段借用归 [RS-01](./01-ownership-borrow-nll.md)，variance 归 [RS-02](./02-lifetimes-variance.md)，`ElaborateDrops` 归 [RS-03](./03-drop-raii-destructors.md)，coherence 与 Rust 1.84 新 solver 挂起归 [RS-07](./07-trait-coherence-orphan.md)，单态化归 [RS-08](./08-generics-monomorphization.md)，宏展开归 [RS-22](./22-macros-decl-proc.md)，Go 对照见 [GS-01](https://zyaochen.github.io/go-source-scroll/01-compile-frontend/) 与 [GS-03](https://zyaochen.github.io/go-source-scroll/03-escape-analysis/)。
+沿着「结构、时序、成本、演进」四维，本篇落在「编译器与规格」层：拆解 MIR CFG 与 `LocalizedOutlivesConstraint` 结构，追踪 `MirPhase` 与 `mir_borrowck` 时序，以 `calc/20.py` 复算 Problem Case #3 覆盖率、三代求解器规模、IEEE 754 位模式与 2–3× 尾损下的 CI 成本，并串联 Rust 1.0 至 1.91.1 源码与 2026 年 Nightly 演进。边界：Move/借用冲突/两阶段借用归 [RS-01](./01-ownership-borrow-nll.md)，variance 归 [RS-02](./02-lifetimes-variance.md)，`ElaborateDrops` 归 [RS-03](./03-drop-raii-destructors.md)，coherence 与 Rust 1.84 新 solver 挂起归 [RS-07](./07-trait-coherence-orphan.md)，单态化归 [RS-08](./08-generics-monomorphization.md)，宏展开归 [RS-22](./22-macros-decl-proc.md)。
 
 ![借用检查四代演进：从 AST 词法走向图可达 Polonius](assets/20-mir-borrow-checker/fig-01.svg)
 
@@ -49,7 +49,7 @@ Rust 1.0 没有 MIR，编译器直接从高阶语法树降级至 LLVM IR；当 N
 | MIR | `rustc_middle::mir` / `rustc_borrowck` / `rustc_mir_transform` | 显式类型 CFG | 借用检查（NLL/Polonius）、CTFE、Drop 展开、协程状态机、中层优化 |
 | LLVM IR | `rustc_codegen_llvm` | SSA 机器级 IR | 单态化代码生成（[RS-08](./08-generics-monomorphization.md)）、目标优化与机器码发射 |
 
-THIR 紧接 HIR typeck 按需生成，把隐式 `Deref`、自动引用与方法接收者形态全部显式化，并在降级 MIR 前独立跑完穷尽性检查、`check_unsafety.rs` 与 `check_tail_calls.rs` [[5]](https://rustc-dev-guide.rust-lang.org/thir.html)。由此 `build_mir` 只需把全类型化树摊平为基本块与控制流边，借用检查器不再面对表面语法糖。对照 Go 在前端树直接跑逃逸分析并交 GC 兜底（[GS-01](https://zyaochen.github.io/go-source-scroll/01-compile-frontend/)、[GS-03](https://zyaochen.github.io/go-source-scroll/03-escape-analysis/)），Rust 的零 GC 借用互斥要求独立 CFG 中层来承接路径敏感分析。
+THIR 紧接 HIR typeck 按需生成，把隐式 `Deref`、自动引用与方法接收者形态全部显式化，并在降级 MIR 前独立跑完穷尽性检查、`check_unsafety.rs` 与 `check_tail_calls.rs` [[5]](https://rustc-dev-guide.rust-lang.org/thir.html)。由此 `build_mir` 只需把全类型化树摊平为基本块与控制流边，借用检查器不再面对表面语法糖。对照 Go 在前端树直接跑逃逸分析并交 GC 兜底，Rust 的零 GC 借用互斥要求独立 CFG 中层来承接路径敏感分析。
 
 ### 1.2 MIR 的极简 CFG 物理剖面：`Body`、`Place`、14 语句与 15 终结符
 
@@ -375,12 +375,6 @@ if value.const_.ty().is_floating_point() {
 - [RS-07｜类型与容器｜trait、coherence 与孤儿规则](./07-trait-coherence-orphan.md)：Rust 1.84 新 trait solver 在 coherence 阶段上线挂起与 1.84.1 修复全过程。
 - [RS-08｜类型与容器｜泛型、单态化与动态分派的代价](./08-generics-monomorphization.md)：`optimized_mir` 之后的单态化实例化与代码膨胀成本。
 - [RS-21｜编译器与规格｜Cargo、crate 解算与 MVS 树](./21-cargo-crates-mvs.md) 与 [RS-22｜编译器与规格｜声明宏、过程宏与 proc-macro2/quote/syn](./22-macros-decl-proc.md)：包解算以及 AST 阶段宏展开位置。
-
-兄弟书相关篇目：
-
-- [Go 源码长卷 · GS-01 编译前端与 SSA](https://zyaochen.github.io/go-source-scroll/01-compile-frontend/)、[GS-03 逃逸分析](https://zyaochen.github.io/go-source-scroll/03-escape-analysis/) 与 [GS-04 编译指令与代码生成](https://zyaochen.github.io/go-source-scroll/04-directives-codegen/)：对照 Go 在无借用检查器下如何用逃逸分析与 SSA 配合 GC 保障内存安全。
-
----
 
 ## 参考文献
 

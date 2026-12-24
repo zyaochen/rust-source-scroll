@@ -18,7 +18,7 @@
 - **`RwLock` 在 Linux 与 macOS 底层分叉，写者优先与递归读锁天然冲突**：Linux 用双 4 B `Futex`（30 位读计数上限 1,073,741,822 与独立 `writer_notify`），macOS 用仿 `SRWLOCK` 的单指针栈队列 `queue.rs` [[16]](https://github.com/rust-lang/rust/blob/1.91.1/library/std/src/sys/sync/rwlock/futex.rs)。写者优先在写者排队时拦截新 `read()` 致同线程递归读死锁 [[23]](https://www.snoyman.com/blog/2024/01/best-worst-deadlock-rust/)；三方锁超时路径亦有状态位下溢记录（`parking_lot#465`） [[24]](https://github.com/Amanieu/parking_lot/issues/465)。
 - **`std::sync::mpsc` 自 Rust 1.67 换装 `crossbeam-channel` 底座，无界队列兼具双释放历史与 OOM 隐患**：Rust 1.67 切换内部 `mpmc`（`Zero`/`Array`/`List`），Rust 1.72 补齐 `Sender: Sync` [[8]](https://blog.rust-lang.org/2023/01/26/Rust-1.67.0/)[[9]](https://blog.rust-lang.org/2023/08/24/Rust-1.72.0/)。2025 年 Materialize 定位到 Rust 1.78–1.86 与 `crossbeam-channel` 0.5.12–0.5.14 共有的 `list.rs` 双释放竞态（`RUSTSEC-2025-0024`），于 Rust 1.87 修复 [[20]](https://materialize.com/blog/rust-concurrency-bug-unbounded-channels/)。
 
-沿着「结构、时序、成本、演进」四维，本篇落在同步并发层：剖析 `Send`/`Sync`、`Mutex`/`RwLock` 与 `mpmc` 结构布局与状态时序，以 `calc/13.py` 复算体积、ns/op、Amdahl 上限与无界堆积成本，并串起 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[3]](https://github.com/sunface/rust-course) 与 Rustonomicon [[2]](https://doc.rust-lang.org/nomicon/poisoning.html)，细节以 Rust 1.91.1 源码核实）。边界：原子内存序归 [RS-14](./14-atomics-memory-ordering.md)，`UnsafeCell` 归 [RS-15](./15-cell-unsafe-cell-interior-mut.md)，`Arc`/`Rc` 归 [RS-18](./18-box-rc-arc-weak.md)，`Drop` 归 [RS-03](./03-drop-raii-destructors.md)，异步调度归 [RS-10](./10-async-pin-await.md) 与 [RS-11](./11-executor-waker-reactor.md)，Go 对照见 [GS-13](https://zyaochen.github.io/go-source-scroll/13-channel/) 与 [GS-14](https://zyaochen.github.io/go-source-scroll/14-sync-primitives/)。
+沿着「结构、时序、成本、演进」四维，本篇落在同步并发层：剖析 `Send`/`Sync`、`Mutex`/`RwLock` 与 `mpmc` 结构布局与状态时序，以 `calc/13.py` 复算体积、ns/op、Amdahl 上限与无界堆积成本，并串起 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[3]](https://github.com/sunface/rust-course) 与 Rustonomicon [[2]](https://doc.rust-lang.org/nomicon/poisoning.html)，细节以 Rust 1.91.1 源码核实）。边界：原子内存序归 [RS-14](./14-atomics-memory-ordering.md)，`UnsafeCell` 归 [RS-15](./15-cell-unsafe-cell-interior-mut.md)，`Arc`/`Rc` 归 [RS-18](./18-box-rc-arc-weak.md)，`Drop` 归 [RS-03](./03-drop-raii-destructors.md)，异步调度归 [RS-10](./10-async-pin-await.md) 与 [RS-11](./11-executor-waker-reactor.md)。
 
 ![Rust 同步四代演进：从堆锁迁至 futex 与 mpmc](assets/13-send-sync-mutex-channel/fig-01.svg)
 
@@ -281,7 +281,7 @@ Rust 1.67（2023 年 1 月）用 `crossbeam-channel` 算法替换了 `std::sync:
 
 - **`std::sync::Mutex` vs `parking_lot::Mutex`**：Linux 下 `std::sync::Mutex` 在 Rust 1.62 后已无堆分配，常规场景零依赖优先；百万级锁实例省体积（1 B vs 8 B）、macOS 避开 `OnceBox` 64 B 堆锁、需要 `deadlock_detection` 或 `RwLock::read_recursive` 时选 `parking_lot`（锁定 `>= 0.12.4`）。
 - **`std::sync::mpsc` vs `crossbeam-channel` vs `flume`**：单消费者阻塞通道直接用 Rust 1.67+ 的 `std::sync::mpsc`；需多消费者或同步 `select!` 宏选 `crossbeam-channel`（锁定 `>= 0.5.15`）；需零 `unsafe` 或同步/异步双向混用通道选 `flume` [[26]](https://github.com/zesterer/flume)。
-- **与 Go 的简短对照**：Go 的 `sync.Mutex` 与 `chan` 集成在用户态调度器内（详见《Go 源码长卷》[GS-13](https://zyaochen.github.io/go-source-scroll/13-channel/)、[GS-14](https://zyaochen.github.io/go-source-scroll/14-sync-primitives/)），不存在同步锁卡死异步执行器工作池的割裂；Rust 坚持零运行时税，OS 锁归 `std::sync`、协程锁归 `tokio::sync`，换取无 GC 停顿与 4–8 B 内存控制力，但要求开发者严守同步与异步原语边界。
+- **与 Go 的简短对照**：Go 的 `sync.Mutex` 与 `chan` 集成在用户态调度器内，不存在同步锁卡死异步执行器工作池的割裂；Rust 坚持零运行时税，OS 锁归 `std::sync`、协程锁归 `tokio::sync`，换取无 GC 停顿与 4–8 B 内存控制力，但要求开发者严守同步与异步原语边界。
 
 ![Rust 主流锁与通道横向对照：布局、公平与适用域](assets/13-send-sync-mutex-channel/fig-08.svg)
 
@@ -354,14 +354,6 @@ Rust 1.67（2023 年 1 月）用 `crossbeam-channel` 算法替换了 `std::sync:
 - [RS-10｜语言机制｜async/await、Future 与 Pin](./10-async-pin-await.md) 与 [RS-11｜语言机制｜executor、Waker 与 reactor 的内部](./11-executor-waker-reactor.md)：`Future` 状态机捕获 `!Send` 守卫与 Tokio 工作池调度。
 - [RS-14｜并发与同步｜atomic、内存序与 happens-before](./14-atomics-memory-ordering.md)：`Acquire`/`Release`/`AcqRel`/`Relaxed` 硬件屏障语义。
 - [RS-15｜并发与同步｜Cell、RefCell、UnsafeCell 与内部可变性](./15-cell-unsafe-cell-interior-mut.md) 与 [RS-18｜内存与不安全｜Box、Rc、Arc、Weak 与 COW](./18-box-rc-arc-weak.md)：内部可变性与引用计数实现。
-
-兄弟书相关篇目：
-
-- [Go 源码长卷 · GS-13 channel](https://zyaochen.github.io/go-source-scroll/13-channel/) 与 [GS-14 Mutex、WaitGroup、atomic、Pool](https://zyaochen.github.io/go-source-scroll/14-sync-primitives/)：对照 Go 运行时集成的通道与 1.0 ms 饥饿模式互斥锁。
-- [SRE-Runtime · 07 锁争用与伪共享](https://zyaochen.github.io/sre-runtime/07-lock-contention-false-sharing/)、[08 进程内背压与内存队列](https://zyaochen.github.io/sre-runtime/08-inprocess-backpressure-memory-queues/) 与 [19 线上泄漏与死锁 Profiling](https://zyaochen.github.io/sre-runtime/19-online-leak-deadlock-profiling/)。
-- [SRE-System · 01 CPU 缓存硬件](https://zyaochen.github.io/sre-system/01-cpu-cache-hw/) 与 [05 系统调用、锁与 eBPF](https://zyaochen.github.io/sre-system/05-syscall-lock-ebpf/)。
-
----
 
 ## 参考文献
 

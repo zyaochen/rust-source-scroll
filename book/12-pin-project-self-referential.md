@@ -371,14 +371,6 @@ RFC 2996 长期停留在 Nightly `#79024`，核心分歧在于 `poll_next(self: 
 - [RS-10｜语言机制｜async/await、Future 与 Pin](./10-async-pin-await.md) 与 [RS-11｜语言机制｜executor、Waker 与 reactor 的内部](./11-executor-waker-reactor.md)：`async fn` 状态机、`Waker` 与 reactor 唤醒。
 - [RS-19｜内存与不安全｜裸指针、内存布局、MaybeUninit 与 Union](./19-unsafe-pointer-layout.md)：`MaybeUninit`、未初始化填充字节与 `#[repr(packed)]`。
 
-兄弟书相关篇目：
-
-- [Go 源码长卷 · GS-03 逃逸分析与栈堆分配](https://zyaochen.github.io/go-source-scroll/03-escape-analysis/) 与 [GS-19 栈管理与连续栈扩容](https://zyaochen.github.io/go-source-scroll/19-stack-management/)：对照 Go 运行时栈复制重写指针与 Rust 编译期 `Pin` 契约的分岔。
-- [SRE-Runtime · 07 锁争用与伪共享](https://zyaochen.github.io/sre-runtime/07-lock-contention-false-sharing/) 与 [08 进程内背压与内存队列](https://zyaochen.github.io/sre-runtime/08-inprocess-backpressure-memory-queues/)：异步流背压与高并发内存治理。
-- [SRE-System · 01 CPU 缓存硬件](https://zyaochen.github.io/sre-system/01-cpu-cache-hw/)：对齐填充与连续内存局部性硬件代价。
-
----
-
 ## 参考文献
 
 [1] The Rust Project Developers. Rust Standard Library Documentation: `std::pin` module (2025) [https://doc.rust-lang.org/std/pin/index.html](https://doc.rust-lang.org/std/pin/index.html)

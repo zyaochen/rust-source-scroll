@@ -18,7 +18,7 @@
 - **两阶段借用仅覆盖三类隐式可变借用，显式 `&mut` 永不启用**：RFC 2025 用 `TwoPhaseActivation` 与 `path_utils::is_active` 支配树划分预约与激活窗口，放行 `vec.push(vec.len())` [[6]](https://rust-lang.github.io/rfcs/2025-nested-method-calls.html)[[15]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_borrowck/src/borrow_set.rs)[[17]](https://github.com/rust-lang/rust/blob/1.91.1/compiler/rustc_borrowck/src/path_utils.rs)；预约期与既有共享借用重叠（`#56254`）与 Stacked Borrows 的张力制约了泛化 [[24]](https://github.com/rust-lang/rust/issues/56254)。
 - **别名契约是 Rust 最脆的边界**：`unsafe` 拆分漏判重合或重入会在安全侧造出双重 `&mut`（`nano_arena` `CVE-2021-28032`、`cgmath` `RUSTSEC-2026-0197`、`rand` `RUSTSEC-2026-0097`、`image` `CVE-2020-35916`） [[26]](https://rustsec.org/advisories/RUSTSEC-2021-0031.html)[[27]](https://rustsec.org/advisories/RUSTSEC-2026-0197.html)[[28]](https://rustsec.org/advisories/RUSTSEC-2026-0097.html)[[29]](https://rustsec.org/advisories/RUSTSEC-2020-0073.html)；后端 LLVM 历史上亦多次因 `noalias` 触发误编译（`#54878`/`#54462`/`#84958`） [[21]](https://github.com/rust-lang/rust/issues/54878)[[22]](https://github.com/rust-lang/rust/issues/54462)[[23]](https://github.com/rust-lang/rust/issues/84958)。
 
-沿着「结构、时序、成本、演进」四维，本篇落在全书起点「所有权与借用」层：拆解 `MovePath`、`BorrowSet`、`RegionInferenceContext` 的编译期结构与 NLL/两阶段时序，以 `calc/01.py` 复算 Move/Clone 字节、drop flag、`get_disjoint_mut` 检查次数、SCC 存储与防御性 `.clone()` 带宽成本，并串起 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[3]](https://github.com/sunface/rust-course) 与 Rustonomicon [[1]](https://doc.rust-lang.org/nomicon/aliasing.html)[[2]](https://doc.rust-lang.org/nomicon/borrow-splitting.html)，细节以 Rust 1.91.1 源码核实）。边界：variance 归 [RS-02](./02-lifetimes-variance.md)，`Drop` 析构顺序归 [RS-03](./03-drop-raii-destructors.md)，Edition 归 [RS-04](./04-edition-2015-2018-2021-2024.md)，`UnsafeCell`/`RefCell` 归 [RS-15](./15-cell-unsafe-cell-interior-mut.md)，Polonius 归 [RS-20](./20-mir-borrow-checker.md)，Go 逃逸分析对照见 [GS-03](https://zyaochen.github.io/go-source-scroll/03-escape-analysis/) 与 [GS-19](https://zyaochen.github.io/go-source-scroll/19-stack-management/)。
+沿着「结构、时序、成本、演进」四维，本篇落在全书起点「所有权与借用」层：拆解 `MovePath`、`BorrowSet`、`RegionInferenceContext` 的编译期结构与 NLL/两阶段时序，以 `calc/01.py` 复算 Move/Clone 字节、drop flag、`get_disjoint_mut` 检查次数、SCC 存储与防御性 `.clone()` 带宽成本，并串起 Rust 1.0 至 1.91.1 演进（阅读地图对照《Rust 语言圣经》[[3]](https://github.com/sunface/rust-course) 与 Rustonomicon [[1]](https://doc.rust-lang.org/nomicon/aliasing.html)[[2]](https://doc.rust-lang.org/nomicon/borrow-splitting.html)，细节以 Rust 1.91.1 源码核实）。边界：variance 归 [RS-02](./02-lifetimes-variance.md)，`Drop` 析构顺序归 [RS-03](./03-drop-raii-destructors.md)，Edition 归 [RS-04](./04-edition-2015-2018-2021-2024.md)，`UnsafeCell`/`RefCell` 归 [RS-15](./15-cell-unsafe-cell-interior-mut.md)，Polonius 归 [RS-20](./20-mir-borrow-checker.md)。
 
 ![Rust 借用检查四代演进：从词法作用域迁至 NLL](assets/01-ownership-borrow-nll/fig-01.svg)
 
@@ -351,14 +351,6 @@ x.push(p.len()); // Reservation 与 Shared 重叠 -> lib.rs:1295 兼容放行
 - [RS-05｜类型与容器｜Vec、String、slice、str 的内存长相与增长策略](./05-vec-string-slice-memory.md)：24 B 栈头、扩容倍增与切片布局。
 - [RS-15｜并发与同步｜Cell、RefCell、UnsafeCell 与内部可变性](./15-cell-unsafe-cell-interior-mut.md)：突破编译期借用检查的 `UnsafeCell` 底座。
 - [RS-20｜编译器与规格｜MIR、borrow checker 与 Polonius](./20-mir-borrow-checker.md)：Polonius 位置敏感 loan 求解与 Problem Case #3。
-
-兄弟书相关篇目：
-
-- [Go 源码长卷 · GS-03 逃逸分析](https://zyaochen.github.io/go-source-scroll/03-escape-analysis/) 与 [GS-19 栈管理](https://zyaochen.github.io/go-source-scroll/19-stack-management/)：Go 逃逸分析与 GC 路线对照。
-- [SRE-Runtime · 04 原生分配器与堆外内存](https://zyaochen.github.io/sre-runtime/04-native-allocators-offheap/) 与 [23 C++/Rust 原生服务 SRE](https://zyaochen.github.io/sre-runtime/23-cpp-rust-native-service-sre/)。
-- [SRE-System · 01 CPU 缓存硬件](https://zyaochen.github.io/sre-system/01-cpu-cache-hw/)。
-
----
 
 ## 参考文献
 

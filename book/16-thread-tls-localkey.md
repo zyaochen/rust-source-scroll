@@ -265,13 +265,13 @@ Tokio 工作窃取调度器会在 `.await` 恢复时把任务迁到另一条 OS 
 
 ### 4.3 Rust for Linux Per-CPU 变量：从 OS 线程下潜到物理核
 
-Linux 内核态既无用户态动态链接器，硬/软中断上下文也不存在专属线程 TLS；高核数服务器上若用全局原子计数，缓存行乒乓会打崩扩展性（见 [SRE-System · 01 CPU 缓存硬件](https://zyaochen.github.io/sre-system/01-cpu-cache-hw/)）。内核改以物理 CPU 核为局部性边界：静态模板汇入 `.data..percpu` 段，启动时按核复制并将各核基址装入专用寄存器（x86_64 `%gs`、arm64 `TPIDR_EL1`），借 `this_cpu_ops` 把偏移编进单条无锁指令（如 `add qword ptr gs:[offset], 1`） [[26]](https://docs.kernel.org/core-api/this_cpu_ops.html)。
+Linux 内核态既无用户态动态链接器，硬/软中断上下文也不存在专属线程 TLS；高核数服务器上若用全局原子计数，缓存行乒乓会打崩扩展性。内核改以物理 CPU 核为局部性边界：静态模板汇入 `.data..percpu` 段，启动时按核复制并将各核基址装入专用寄存器（x86_64 `%gs`、arm64 `TPIDR_EL1`），借 `this_cpu_ops` 把偏移编进单条无锁指令（如 `add qword ptr gs:[offset], 1`） [[26]](https://docs.kernel.org/core-api/this_cpu_ops.html)。
 
 Mitchell Levy 与 Boqun Feng 自 2024 年 12 月起在内核邮件列表推进的 `rust: Add Per-CPU Variable API`（并在 SCALE 22x 2025 阐述设计）将此模型安全引入 Rust for Linux [[27]](https://www.socallinuxexpo.org/scale/22x/presentations/bringing-cpu-variables-rust-linux)：`define_per_cpu!` 构造 `StaticPerCpu<T>`，`DynamicPerCpu<T>` 封装 C 的 `alloc_percpu`/`free_percpu` 并带引用计数 `Drop`；访问前先构造 RAII 禁抢占守卫 `CpuGuard` 绑定引用生命周期，在编译期确保「持引用期间绝不跨核迁移」，同时为数值类型开放单指令快速路径。
 
 ![五种 Rust 局部存储方案横向对照：作用域与开销决定归宿](assets/16-thread-tls-localkey/fig-08.svg)
 
-简短对照 Go：Go 刻意不暴露 goroutine 局部存储，仅在运行时 `m`/`p` 内部缓存状态（见《Go 源码长卷》[GS-11 GMP 调度器](https://zyaochen.github.io/go-source-scroll/11-gmp-scheduler/)），业务统一显式传 `context.Context`；Rust 保留零成本 OS 线程直觉，但需要开发者严守线程、异步任务与内核三层边界。
+简短对照 Go：Go 刻意不暴露 goroutine 局部存储，仅在运行时 `m`/`p` 内部缓存状态，业务统一显式传 `context.Context`；Rust 保留零成本 OS 线程直觉，但需要开发者严守线程、异步任务与内核三层边界。
 
 ---
 
@@ -321,7 +321,7 @@ Mitchell Levy 与 Boqun Feng 自 2024 年 12 月起在内核邮件列表推进�
 | 1,024 线程 | 192 KiB | 192.0 MiB | 6.0 MiB | 32.0× |
 | 2,048 线程 | 192 KiB | 384.0 MiB | 6.0 MiB | 64.0× |
 
-长驻池低谷期仅有 10 个并发请求时，384.0 MiB 仍锁死在各线程槽位中无法释放；若个别大报文撑大 `Vec` 容量且未在归还前 `shrink_to`，极易触发容器 OOM（见 [SRE-Runtime · 05 线程池与舱壁隔离](https://zyaochen.github.io/sre-runtime/05-thread-pools-bulkheads/)）。超过 64 KiB 的复用缓冲或线程数超过 128 的阻塞池，换用有界对象池可将内存从 $`O(\text{线程数})`$ 压回 $`O(\text{并发度})`$。
+长驻池低谷期仅有 10 个并发请求时，384.0 MiB 仍锁死在各线程槽位中无法释放；若个别大报文撑大 `Vec` 容量且未在归还前 `shrink_to`，极易触发容器 OOM。超过 64 KiB 的复用缓冲或线程数超过 128 的阻塞池，换用有界对象池可将内存从 $`O(\text{线程数})`$ 压回 $`O(\text{并发度})`$。
 
 ![Rust 局部存储选型四问：先定异步与动态边界，再配 const](assets/16-thread-tls-localkey/fig-09.svg)
 
@@ -353,14 +353,6 @@ Mitchell Levy 与 Boqun Feng 自 2024 年 12 月起在内核邮件列表推进�
 - [RS-11｜语言机制｜executor、Waker 与 reactor 的内部](./11-executor-waker-reactor.md)：Tokio 多线程工作窃取与跨线程迁移。
 - [RS-13｜并发与同步｜Send、Sync、Mutex 与 channel 的实现](./13-send-sync-mutex-channel.md) 与 [RS-15｜并发与同步｜Cell、RefCell、UnsafeCell 与内部可变性](./15-cell-unsafe-cell-interior-mut.md)：`LocalKey` 配合 `Cell`/`RefCell` 实现单线程内部可变性。
 - [RS-14｜并发与同步｜atomic、内存序与 happens-before](./14-atomics-memory-ordering.md) 与 [RS-17｜内存与不安全｜GlobalAlloc、Box 与 jemalloc/mimalloc 替换](./17-allocator-global-alloc.md)：`Acquire`/`Release` 同步边与全局分配器禁含析构 TLS 约束。
-
-兄弟书相关篇目：
-
-- [Go 源码长卷 · GS-11 GMP 调度器](https://zyaochen.github.io/go-source-scroll/11-gmp-scheduler/)：对照 Go 不暴露 GLS、改由 `m`/`p` 内部缓存与显式 `context.Context` 传参的取舍。
-- [SRE-Runtime · 05 线程池与舱壁隔离](https://zyaochen.github.io/sre-runtime/05-thread-pools-bulkheads/)、[06 事件循环与异步调度](https://zyaochen.github.io/sre-runtime/06-event-loop-async-gil/)、[07 锁争用与伪共享](https://zyaochen.github.io/sre-runtime/07-lock-contention-false-sharing/) 与 [19 线上泄漏与死锁 Profiling](https://zyaochen.github.io/sre-runtime/19-online-leak-deadlock-profiling/)。
-- [SRE-System · 01 CPU 缓存硬件](https://zyaochen.github.io/sre-system/01-cpu-cache-hw/) 与 [05 系统调用、锁与 eBPF](https://zyaochen.github.io/sre-system/05-syscall-lock-ebpf/)。
-
----
 
 ## 参考文献
 
