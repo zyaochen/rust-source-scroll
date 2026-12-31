@@ -1,0 +1,30 @@
+{
+  "type": "state_machine",
+  "title": "Tree Borrows 六态权限机：从 Reserved 延迟激活到 Disabled 失效",
+  "subtitle": "相比 Stacked Borrows 立即弹出，Tree Borrows 仅在真正写入时激活 Active，减少合法别名误报",
+  "badge": "权限状态机",
+  "width": 1180,
+  "row_height": 210,
+  "states": [
+    {"id": "res_frz", "label": "ReservedFrz", "sub": "可变借用未写；conflicted 记录外部读", "row": 0, "col": 0, "tone": "blue", "icon": "clock"},
+    {"id": "res_im", "label": "ReservedIM", "sub": "含 UnsafeCell 可变借用；允许外部读写", "row": 0, "col": 1, "tone": "teal", "icon": "server"},
+    {"id": "active", "label": "Active", "sub": "唯一活跃写指针；允许子读写", "row": 0, "col": 2, "tone": "green", "icon": "crown"},
+    {"id": "frozen", "label": "Frozen", "sub": "共享只读指针；子写即 UB", "row": 1, "col": 1, "tone": "amber", "icon": "server"},
+    {"id": "disabled", "label": "Disabled", "sub": "已失效指针；任何子访问即 UB", "row": 1, "col": 2, "tone": "red", "icon": "crash"},
+    {"id": "cell", "label": "Cell", "sub": "共享内部可变引用；放行内外读写", "row": 1, "col": 0, "tone": "purple", "icon": "server"}
+  ],
+  "transitions": [
+    {"from": "res_frz", "to": "active", "label": "子写 (非 conflicted)", "tone": "green", "curve": -22},
+    {"from": "res_im", "to": "active", "label": "子写激活", "tone": "green", "curve": -16},
+    {"from": "active", "to": "frozen", "label": "外部读降级", "tone": "amber", "curve": 24},
+    {"from": "active", "to": "disabled", "label": "外部写失效", "tone": "red", "curve": 16},
+    {"from": "frozen", "to": "disabled", "label": "外部写失效", "tone": "red", "curve": -16},
+    {"from": "res_frz", "to": "disabled", "label": "外部写失效", "tone": "red", "style": "dashed", "curve": 70}
+  ],
+  "guards_title": "Rust 1.91.1 Tree Borrows 护栏（tree_borrows/perms.rs）",
+  "guards": [
+    "偏序关系：Reserved(conflicted=false) < Reserved(conflicted=true) < Active < Frozen < Disabled",
+    "带 FnEntry Protector 时：外部读先置 conflicted=true，后续子写违背 noalias 直接判 UB"
+  ],
+  "note": "来源：src/tools/miri/src/borrow_tracker/tree_borrows/perms.rs @1.91.1 与 Tree Borrows 论文。"
+}

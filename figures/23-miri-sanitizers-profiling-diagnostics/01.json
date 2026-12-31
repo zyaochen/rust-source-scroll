@@ -1,0 +1,53 @@
+{
+  "type": "evolution_chain",
+  "title": "Rust 验证与诊断工具链演进：从 MIR 解释器到生产剖析闭环",
+  "subtitle": "安全边界由编译期静态借用检查延伸至运行期动态模型检测、硬件辅助 Sanitizer 与低开销剖析",
+  "badge": "演进链",
+  "cols": 3,
+  "steps": [
+    {
+      "era": "Rust 1.15 → 1.48",
+      "title": "Miri 与 Stacked Borrows 成型",
+      "problem": "unsafe 代码在编译器与 LLVM 优化间静默触发 UB，测试难以复现",
+      "breakthrough": "Miri 基于 MIR 解释执行并引入 Stacked Borrows 别名栈与数据竞争检测",
+      "new_pain": "严格栈模型对合法的原始指针重借用存在误报，难以覆盖 FFI",
+      "tone": "slate"
+    },
+    {
+      "era": "Rust 1.50 → 1.80",
+      "title": "Sanitizer、Backtrace 与生态剖析",
+      "problem": "FFI 与多线程服务需要原生机器码级内存与竞争检查及线上火焰图",
+      "breakthrough": "稳定 std::backtrace、集成 LLVM ASan/TSan/MSan/CFI 及 perf/dhat/tokio-console",
+      "new_pain": "Sanitizer 仍需 Nightly 与 -Zbuild-std 重编标准库，配置门槛高",
+      "tone": "blue"
+    },
+    {
+      "era": "Rust 1.81 → 1.91",
+      "title": "Tree Borrows、GenMC 与诊断细化",
+      "problem": "双阶段借用与弱内存模型下的并发 UB 在传统检测中覆盖不足",
+      "breakthrough": "Miri 集成 Tree Borrows 六态权限树、弱内存模拟与 GenMC 并发探索",
+      "new_pain": "生产低开销持续剖析与无框架指针栈回溯仍依赖帧指针与 DWARF 权衡",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "动态 UB 检测路线",
+      "detail": "Miri（纯 Rust 语义真值）+ ASan/TSan/MSan（含 C/C++ FFI 原生机器码）",
+      "tone": "teal"
+    },
+    {
+      "title": "生产观测与崩溃路线",
+      "detail": "perf/flamegraph + dhat + tokio-console + panic_unwind/abort 与 Backtrace",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "核心分层",
+      "text": "CI 靠 Miri 与 Sanitizer 拦截未定义行为，线上靠采样剖析与崩溃钩子定界瓶颈与故障。",
+      "tone": "amber"
+    }
+  ],
+  "note": "来源：Rust 1.91.1 src/tools/miri、Unstable Book sanitizer.md、std::backtrace 与 Rust Performance Book。"
+}

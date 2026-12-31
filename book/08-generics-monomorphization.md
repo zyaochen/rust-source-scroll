@@ -200,7 +200,7 @@ pub const COMMON_VTABLE_ENTRIES: &'tcx [VtblEntry<'tcx>] =
 
 ## 第 3 章 · 内联标注与分派代价：`#[inline]` 四态、1 亿次调用与 L1i 缓存阈值
 
-内联是「一切优化之母」：它不仅省下 `call`/`ret`，更将函数体拆入调用方 CFG 解锁常量折叠、死分支消除与自动向量化 [[7]](https://matklad.github.io/2021/07/09/inline-in-rust.html)。静态泛型与 `dyn` 在微基准中的性能鸿沟几乎全源于此，但滥用内联会成倍引爆 `LocalCopy` 与体积膨胀。
+内联是「一切优化之母」：它不仅省下 `call`/`ret`，更将函数体拆入调用方 CFG 解锁常量折叠、死分支消除与自动向量化 [[7]](https://matklad.github.io/2021/07/09/inline-in-rust.html)。静态泛型与 `dyn` 在微基准中的性能鸿沟几乎全源于此，但滥用内联会成倍放大 `LocalCopy` 与体积膨胀。
 
 ### 3.1 `#[inline]` 四档属性在 MIR 阈值与跨 crate 实例化中的真实行为
 

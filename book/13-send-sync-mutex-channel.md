@@ -5,7 +5,7 @@
 > 🎯 **这篇文档解决什么问题**：
 > - 服务代码里只有一把 `std::sync::Mutex`，既无锁序反转也无显式跨 `.await` 持锁，高并发下却把整个 Tokio 运行时彻底卡死；
 > - 同线程先后两次调用 `RwLock::read()`，单测与低并发压测全绿，灰度引入后台写任务后立刻触发死锁；
-> - 纯安全调用的 `std::sync::mpsc::channel()` 在 Rust 1.78–1.86 高并发 CI 下偶发 double-free 崩溃，或在下游停滞 30 s 时暴涨 1,476.7 MiB 堆内存；
+> - 纯安全调用的 `std::sync::mpsc::channel()` 在 Rust 1.78–1.86 高并发 CI 下偶发 double-free 崩溃，或在下游停滞 30 s 时堆积 1,476.7 MiB 堆内存；
 > - 为裸指针手写 `unsafe impl Send`/`Sync` 时漏掉泛型约束，安全代码即可把 `Rc`/`Cell` 送往他线程并触发数据竞争。
 >
 > 使用方式：第 1 章剖析 `Send`/`Sync` 与 `std::thread::scope`；第 2 章解剖 futex `Mutex` 与毒化；第 3 章拆解 `RwLock` 32 位位段与跨平台分叉；第 4 章追踪 `mpmc` 三种通道与生态选型；第 5 章复盘 Materialize、Turso、Snoyman 与 `parking_lot#465` 公开事故及背压推演。值班排障可直接翻到第 6 章。文中公开资料核对于 2026 年 12 月。
@@ -193,7 +193,7 @@ Rust 1.77 稳定了 `Mutex::clear_poison()` 与 `RwLock::clear_poison()`，允�
 
 ![单把同步 Mutex 跨 block_on 锁死异步运行时](assets/13-send-sync-mutex-channel/fig-05.svg)
 
-在无死锁场景下，单锁扩展天花板由 Amdahl 定律决定。按 `calc/13.py` 设定单次请求总耗时 $`T_{\text{total}} = 100\ \mu\text{s}`$（100,000 ns），考察串行临界区占比 $`s`$ 对理论加速比 $`S(P) = \frac{1}{s + (1 - s)/P}`$ 与单锁极限吞吐 $`1 / T_{\text{cs}}`$ 的制约：
+在无死锁场景下，单锁扩展上限由 Amdahl 定律决定。按 `calc/13.py` 设定单次请求总耗时 $`T_{\text{total}} = 100\ \mu\text{s}`$（100,000 ns），考察串行临界区占比 $`s`$ 对理论加速比 $`S(P) = \frac{1}{s + (1 - s)/P}`$ 与单锁极限吞吐 $`1 / T_{\text{cs}}`$ 的制约：
 
 | 串行临界区占比 $`s`$ | 临界区耗时 $`T_{\text{cs}}`$ | 单锁吞吐上限 | 4 核加速比 | 16 核加速比 | 64 核加速比 |
 |---:|---:|---:|---:|---:|---:|
@@ -247,7 +247,7 @@ const WRITERS_WAITING: Primitive = 1 << 31;       // 0x8000_0000
 
 ## 第 4 章 · Channel 实现与生态选型：`mpmc` 三种通道与横向对照
 
-自 Rust 1.67 起，标准库通道已彻底告别 Rust 1.0 时代缓慢的旧实现，与 `crossbeam-channel` 共享同一套无锁算法底座。
+自 Rust 1.67 起，标准库通道已替换掉 Rust 1.0 时代的旧实现，与 `crossbeam-channel` 共享同一套无锁算法底座。
 
 ### 4.1 Rust 1.67 替换史与 `mpmc` 三种物理形态（Zero / Array / List）
 

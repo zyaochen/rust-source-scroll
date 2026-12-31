@@ -84,6 +84,7 @@ extra:
     并发与同步: 并发与同步 · Send/Sync、Mutex、atomic、TLS
     内存与不安全: 内存与不安全 · allocator、Box/Rc/Arc、裸指针
     编译器与规格: 编译器与规格 · MIR、borrowck、Cargo、宏
+    安全、Sanitizer 与排障工具链: 安全与排障 · Miri、Sanitizer、剖析与崩溃现场
   social:
     - icon: fontawesome/brands/github
       link: https://github.com/zyaochen

@@ -1,0 +1,29 @@
+{
+  "type": "decision_tree",
+  "title": "Rust 线上故障与 unsafe 审计排障选型决策树",
+  "subtitle": "先按「安全/UB 缺陷」与「性能/崩溃定界」分流，再选最低开销的精确观测手段",
+  "badge": "排障决策",
+  "width": 1160,
+  "nodes": [
+    {"id": "q1", "kind": "question", "label": "症状是内存破坏/UB/偶发崩，还是 CPU/内存/延迟退化？"},
+    {"id": "q_ub", "kind": "question", "label": "可疑路径是否纯 Rust（无 C/C++ FFI）且能抽成单测？"},
+    {"id": "o_miri", "kind": "recommend", "label": "先跑 cargo +nightly miri test", "detail": "同时切 -Zmiri-tree-borrows 对比别名报告，再按需加 32 位 target", "tone": "green"},
+    {"id": "o_san", "kind": "recommend", "label": "启用 LLVM Sanitizer + -Zbuild-std", "detail": "越界/UAF 选 ASan，多线程竞态选 TSan，未初始化选 MSan", "tone": "blue"},
+    {"id": "q_perf", "kind": "question", "label": "瓶颈落在 CPU 算力、堆内存增长，还是异步任务阻塞？"},
+    {"id": "o_cpu", "kind": "recommend", "label": "perf / cargo-flamegraph 硬件采样", "detail": "Release 开启 debug=line-tables-only 与 force-frame-pointers=yes", "tone": "teal"},
+    {"id": "o_mem", "kind": "recommend", "label": "dhat-rs / jemalloc prof 堆剖析", "detail": "区分 t-gmax 峰值留存与高频短命分配调用栈", "tone": "purple"},
+    {"id": "o_async", "kind": "recommend", "label": "tokio-console 观测任务 poll 与唤醒", "detail": "快速揪出未交出执行权的同步阻塞或 Futurelock", "tone": "amber"},
+    {"id": "warn", "kind": "antipattern", "label": "反模式：在 Debug 构建测性能或把 ASan/TSan 直接推全量线上", "detail": "Debug 关优化使热点失真；ASan/TSan 2×–15× 开销且不具生产安全隔离", "tone": "red"}
+  ],
+  "edges": [
+    {"from": "q1", "to": "q_ub", "label": "内存破坏 / 竞态 / UB", "tone": "blue"},
+    {"from": "q1", "to": "q_perf", "label": "CPU / RSS / 尾延迟", "tone": "teal"},
+    {"from": "q_ub", "to": "o_miri", "label": "纯 Rust 单测", "tone": "green"},
+    {"from": "q_ub", "to": "o_san", "label": "含 FFI / 集成压测", "tone": "blue"},
+    {"from": "q_perf", "to": "o_cpu", "label": "CPU 热点", "tone": "teal"},
+    {"from": "q_perf", "to": "o_mem", "label": "堆/RSS 增长", "tone": "purple"},
+    {"from": "q_perf", "to": "o_async", "label": "异步卡顿", "tone": "amber"},
+    {"from": "o_cpu", "to": "warn", "label": "常见误区", "tone": "red"}
+  ],
+  "note": "来源：Rust Performance Book、Unstable Book sanitizer.md、Miri 文档与生产排障实践。"
+}

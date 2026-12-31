@@ -1,9 +1,9 @@
 {
-  "title": "Rust-Handbook",
+  "title": "Rust 源码长卷",
   "repo": "rust-source-scroll",
   "github_user": "zyaochen",
-  "author": "chenziyao",
-  "description": "Rust 语言源码长卷：所有权、容器、语言机制、并发、内存与编译器的 22 篇手绘演进读物",
+  "author": "zyaochen",
+  "description": "Rust 语言源码长卷：所有权、容器、语言机制、并发、内存、编译器与安全排障的 23 篇手绘演进读物",
   "prefix": "RS",
   "stages": [
     "所有权与借用",
@@ -11,7 +11,8 @@
     "语言机制",
     "并发与同步",
     "内存与不安全",
-    "编译器与规格"
+    "编译器与规格",
+    "安全、Sanitizer 与排障工具链"
   ],
   "min_chars": 20000,
   "max_chars": 48000,
