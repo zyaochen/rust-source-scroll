@@ -1,0 +1,30 @@
+{
+  "type": "spacetime",
+  "title": "一次 panic 从业务代码到展开或中止的完整控制流",
+  "subtitle": "std::panicking 先维护 GLOBAL/LOCAL_PANIC_COUNT 与 Hook，再分流至两阶段 DWARF 展开或直接 abort",
+  "badge": "崩溃时序",
+  "width": 1140,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "biz", "label": "业务调用栈", "role": "panic! / unwrap", "tone": "blue", "icon": "server"},
+    {"id": "stdp", "label": "std::panicking", "role": "计数 + Hook", "tone": "purple", "icon": "clock"},
+    {"id": "bt", "label": "std::backtrace", "role": "条件抓栈", "tone": "teal", "icon": "server"},
+    {"id": "rt", "label": "panic_unwind / abort", "role": "展开或中止", "tone": "red", "icon": "crash"}
+  ],
+  "events": [
+    {"node": "stdp", "t": 1.6, "kind": "dot", "label": "GLOBAL_PANIC_COUNT++ & LOCAL++", "tone": "purple"},
+    {"node": "rt", "t": 6.4, "kind": "dot", "label": "Search 阶段找 catch_unwind", "tone": "amber"},
+    {"node": "rt", "t": 8.2, "kind": "dot", "label": "Cleanup 阶段跑 Landing Pad Drop", "tone": "red"}
+  ],
+  "messages": [
+    {"from": "biz", "to": "stdp", "t1": 0.6, "t2": 1.4, "label": "panic_handler(&PanicInfo)", "mono": true, "tone": "blue"},
+    {"from": "stdp", "to": "bt", "t1": 2.2, "t2": 3.4, "label": "default_hook 查 RUST_BACKTRACE", "mono": true, "tone": "teal"},
+    {"from": "bt", "to": "stdp", "t1": 3.8, "t2": 4.8, "label": "输出符号化栈帧或跳过", "mono": true, "tone": "teal", "dashed": true},
+    {"from": "stdp", "to": "rt", "t1": 5.2, "t2": 6.1, "label": "__rust_start_panic(payload)", "mono": true, "tone": "red"},
+    {"from": "rt", "to": "biz", "t1": 8.6, "t2": 9.4, "label": "命中 catch_unwind 或 double-panic abort", "mono": true, "tone": "amber"}
+  ],
+  "callouts": [
+    {"node": "stdp", "t": 5.0, "text": "清理期 Drop 内再次 panic 走 InCleanup -> panic_nounwind_nobacktrace 直接中止，防止栈状态损坏。", "side": "bottom", "tone": "red"}
+  ],
+  "note": "来源：library/std/src/panicking.rs、backtrace.rs、panic_unwind/src/gcc.rs 与 panic_abort/src/lib.rs @1.91.1。"
+}

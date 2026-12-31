@@ -1,0 +1,49 @@
+{
+  "type": "log_tape",
+  "title": "AddressSanitizer 1/8 影子内存映射与红区越界拦截",
+  "subtitle": "每 8 B 应用内存对应 1 B 影子字节，编译器在每次加载/存储前插入移位加偏移检查",
+  "badge": "影子内存",
+  "panels": [
+    {
+      "label": "(a) 应用堆块与前后 Redzone 布局（Shadow = (Addr >> 3) + Offset）",
+      "replicas": [
+        {
+          "label": "App Memory",
+          "role": "8 B 粒度块",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 0, "term": 8, "cmd": "Left Redzone", "state": "conflict"},
+            {"idx": 1, "term": 8, "cmd": "Payload 0..7", "state": "committed"},
+            {"idx": 2, "term": 8, "cmd": "Payload 8..12+3B", "state": "committed"},
+            {"idx": 3, "term": 8, "cmd": "Right Redzone", "state": "conflict"},
+            {"idx": 4, "term": 8, "cmd": "Quarantine Freed", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "已释放堆块先进入 Quarantine 延迟复用，对应影子字节填 0xFD，捕获 Use-After-Free"
+    },
+    {
+      "label": "(b) 对应 Shadow Byte 编码（0x00 全可读，1..7 前 k 字节可读，负值即毒化）",
+      "replicas": [
+        {
+          "label": "Shadow Mem",
+          "role": "1 B / 8 B",
+          "icon": "clock",
+          "tone": "purple",
+          "commit_idx": 5,
+          "entries": [
+            {"idx": 0, "term": 1, "cmd": "0xFA HeapRZ (Left)", "state": "conflict"},
+            {"idx": 1, "term": 1, "cmd": "0x00 8B Valid", "state": "committed"},
+            {"idx": 2, "term": 1, "cmd": "0x05 5B Valid", "state": "committed"},
+            {"idx": 3, "term": 1, "cmd": "0xFA HeapRZ (Right)", "state": "conflict"},
+            {"idx": 4, "term": 1, "cmd": "0xFD HeapFreed", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "仅插桩业务 crate 会漏掉 std 内部读写；配 -Zbuild-std 重编标准库才能闭环检查"
+    }
+  ],
+  "note": "来源：LLVM AddressSanitizer 文档与 Rust Unstable Book sanitizer.md @1.91.1。"
+}

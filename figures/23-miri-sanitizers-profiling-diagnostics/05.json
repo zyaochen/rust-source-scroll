@@ -1,0 +1,91 @@
+{
+  "type": "matrix_diff",
+  "title": "Miri 与五类 LLVM Sanitizer 能力、开销与适用边界对照",
+  "subtitle": "没有单一工具能覆盖全部未定义行为：Miri 擅长纯 Rust 语义，Sanitizer 负责含 FFI 的机器码与长跑压测",
+  "badge": "硬核对照",
+  "width": 1280,
+  "name_col_width": 210,
+  "name_col_title": "检测工具",
+  "columns": ["核心捕获缺陷", "是否覆盖 C/FFI", "典型运行开销", "内存放大", "CI / 生产定位"],
+  "rows": [
+    {
+      "name": "Miri",
+      "subtitle": "MIR 解释器",
+      "badge": "语义真值",
+      "tone": "green",
+      "cells": [
+        "别名 UB、未初始化、对齐、数据竞争",
+        "不支持（默认隔离，FFI 报 unsupported）",
+        "约 50×–500×（单测级）",
+        "高（逐字节标签与历史）",
+        "PR 必跑：unsafe 单测黄金门禁"
+      ]
+    },
+    {
+      "name": "ASan",
+      "subtitle": "-Zsanitizer=address",
+      "badge": "堆栈越界",
+      "tone": "blue",
+      "cells": [
+        "堆/栈/全局越界、UAF、Double-Free、泄漏",
+        "支持（C/C++ 需同步 -fsanitize=address）",
+        "约 2×",
+        "约 2×–3×（1/8 影子 + 隔离区）",
+        "CI 集成测试与 Fuzz 标配"
+      ]
+    },
+    {
+      "name": "TSan",
+      "subtitle": "-Zsanitizer=thread",
+      "badge": "并发竞争",
+      "tone": "purple",
+      "cells": [
+        "多线程非同步数据竞争、锁序死锁",
+        "支持（需统一插桩避免误报）",
+        "约 5×–15×",
+        "约 5×–10×（线程状态影子）",
+        "并发压测与无锁结构回归"
+      ]
+    },
+    {
+      "name": "MSan",
+      "subtitle": "-Zsanitizer=memory",
+      "badge": "未初始化",
+      "tone": "teal",
+      "cells": [
+        "读取未初始化内存（含 MaybeUninit/FFI）",
+        "支持（要求全部依赖含 std 均插桩）",
+        "约 3×",
+        "约 2×（1:1 影子位图）",
+        "Linux x86_64 专项回归"
+      ]
+    },
+    {
+      "name": "HWASan / MemTag",
+      "subtitle": "AArch64 TBI / MTE",
+      "badge": "硬件辅助",
+      "tone": "amber",
+      "cells": [
+        "指针顶字节标签比对捕获越界与 UAF",
+        "支持（AArch64 Linux/Android）",
+        "HWASan ~1.5×；MTE 更低",
+        "约 1.1×–1.35×（远低于 ASan）",
+        "灰度或准生产长跑探测"
+      ]
+    },
+    {
+      "name": "CFI / KCFI",
+      "subtitle": "-Zsanitizer=cfi",
+      "badge": "生产加固",
+      "tone": "slate",
+      "cells": [
+        "间接调用与虚表指针劫持防护",
+        "支持跨语言（需 LTO 与统一编码）",
+        "约 1%–5%（前向边校验）",
+        "极低（类型哈希表）",
+        "生产发布二进制安全加固"
+      ]
+    }
+  ],
+  "note": "来源：LLVM Sanitizer 官方文档、Rust Unstable Book sanitizer.md @1.91.1 与 Miri README。"
+}

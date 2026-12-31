@@ -24,7 +24,7 @@
   ],
   "side_notes": [
     {
-      "title": "叠加引爆点",
+      "title": "叠加触发点",
       "text": "裸写 transmute::<&T, &[u8]>() 同时撞上四道墙：repr(Rust) 无保证、填充字节未初始化、对齐易违背、且 const 语义禁丢来源（RUSTSEC-2021-0120 / 2026-0134）。",
       "tone": "red"
     }

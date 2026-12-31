@@ -231,7 +231,7 @@ Linux 下 `library/std/src/sys/sync/once/futex.rs` 仅占 4 B `Futex`（macOS �
 
 ## 第 4 章 · 静态权限分离与设计取舍：Tock `TakeCell`、`GhostCell` 与线程边界
 
-在 64 KiB 无 MMU 嵌入式内核与百万级节点图两类场景下，`RefCell` 的每实例 1 机器字计数与运行期 panic 均会触碰硬天花板。
+在 64 KiB 无 MMU 嵌入式内核与百万级节点图两类场景下，`RefCell` 的每实例 1 机器字计数与运行期 panic 均会触碰硬上限。
 
 ### 4.1 单线程零 panic 替代方案：Tock `TakeCell`/`MapCell` 与 `GhostCell` 品牌令牌
 

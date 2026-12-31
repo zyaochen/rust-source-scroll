@@ -1,0 +1,56 @@
+{
+  "type": "log_tape",
+  "title": "Miri 按字节追踪指针来源、BorTag 与初始化位图",
+  "subtitle": "每份虚拟内存分配同时维护字节值、初始化掩码、Provenance 标签与别名栈或权限树",
+  "badge": "内存纸带",
+  "panels": [
+    {
+      "label": "(a) Miri 解释器内一次 8 B 指针与 16 B 结构体分配的元数据分层",
+      "replicas": [
+        {
+          "label": "Alloc 字节槽",
+          "role": "值 + init 掩码",
+          "icon": "server",
+          "tone": "blue",
+          "commit_idx": 4,
+          "entries": [
+            {"idx": 0, "term": 1, "cmd": "u32 val (init=1)", "state": "committed"},
+            {"idx": 1, "term": 1, "cmd": "pad 4B (init=0)", "state": "conflict"},
+            {"idx": 2, "term": 1, "cmd": "ptr 8B (AllocId+Tag)", "state": "committed"},
+            {"idx": 3, "term": 1, "cmd": "VectorClock(W/R)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "读到 init=0 的填充字节立即报 uninitialized memory UB；每条指针携带 NonZero<u64> BorTag"
+    },
+    {
+      "label": "(b) 函数调用栈 FrameState 保护区（SmallVec<[(AllocId, BorTag); 2]>）",
+      "replicas": [
+        {
+          "label": "FrameState",
+          "role": "FnEntry Protector",
+          "icon": "clock",
+          "tone": "green",
+          "commit_idx": 2,
+          "entries": [
+            {"idx": 0, "term": 8, "cmd": "(Alloc#7, Tag<42>)", "state": "committed"},
+            {"idx": 1, "term": 8, "cmd": "(Alloc#7, Tag<43>)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "越权弹出冲突",
+          "role": "破坏 LLVM noalias",
+          "icon": "crash",
+          "tone": "red",
+          "commit_idx": 1,
+          "entries": [
+            {"idx": 0, "term": 1, "cmd": "外部写试图 pop <42>", "state": "conflict"},
+            {"idx": 1, "term": 1, "cmd": "受保护 -> 立即 UB", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "绝大多数函数入参引用不超过 2 个，FrameState 用 SmallVec 内联 2 项避免热路径堆分配"
+    }
+  ],
+  "note": "来源：src/tools/miri/src/borrow_tracker/mod.rs 与 stacked_borrows/mod.rs @1.91.1。"
+}

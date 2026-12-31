@@ -1,0 +1,31 @@
+{
+  "type": "spacetime",
+  "title": "线上剖析三件套数据流：CPU 采样、堆分配追踪与 Tokio 任务观测",
+  "subtitle": "分别切入硬件 PMU 中断、GlobalAlloc 包装钩子与 tracing 异步 Span，避免混用失真",
+  "badge": "剖析时序",
+  "width": 1140,
+  "lane_height": 96,
+  "nodes": [
+    {"id": "app", "label": "Rust 服务进程", "role": "release + debuginfo", "tone": "blue", "icon": "server"},
+    {"id": "pmu", "label": "perf / DTrace", "role": "硬件 PMU 采样", "tone": "green", "icon": "clock"},
+    {"id": "dhat", "label": "dhat-rs Alloc", "role": "GlobalAlloc 拦截", "tone": "purple", "icon": "server"},
+    {"id": "console", "label": "tokio-console", "role": "gRPC tracing 订阅", "tone": "teal", "icon": "crown"}
+  ],
+  "events": [
+    {"node": "pmu", "t": 2.4, "kind": "dot", "label": "99–999 Hz 采样 IP + 栈帧", "tone": "green"},
+    {"node": "dhat", "t": 5.0, "kind": "dot", "label": "记录 t-gmax 峰值与短命分配", "tone": "purple"},
+    {"node": "console", "t": 7.8, "kind": "dot", "label": "标注 poll 过长与唤醒风暴", "tone": "teal"}
+  ],
+  "messages": [
+    {"from": "pmu", "to": "app", "t1": 0.8, "t2": 1.8, "label": "PMU 中断 -> 读 FP / DWARF 栈", "mono": true, "tone": "green"},
+    {"from": "app", "to": "pmu", "t1": 2.8, "t2": 3.8, "label": "perf.data -> cargo-flamegraph SVG", "mono": true, "tone": "blue"},
+    {"from": "app", "to": "dhat", "t1": 4.0, "t2": 4.8, "label": "alloc/dealloc 统计每调用栈字节", "mono": true, "tone": "purple"},
+    {"from": "dhat", "to": "app", "t1": 5.4, "t2": 6.2, "label": "退出写 dhat-heap.json 报告", "mono": true, "tone": "amber", "dashed": true},
+    {"from": "app", "to": "console", "t1": 6.6, "t2": 7.5, "label": "tokio_unstable tracing events", "mono": true, "tone": "teal"},
+    {"from": "console", "to": "app", "t1": 8.2, "t2": 9.2, "label": "实时 TUI 定位 busy/idle/waker", "mono": true, "tone": "teal"}
+  ],
+  "callouts": [
+    {"node": "app", "t": 1.5, "text": "线上构建需开 debug=line-tables-only 与 force-frame-pointers=yes，否则火焰图折断或全是未知地址。", "side": "bottom", "tone": "amber"}
+  ],
+  "note": "来源：Rust Performance Book profiling.html、flamegraph-rs v0.6.15、dhat-rs 0.3.3 与 tokio-rs/console v0.5.0。"
+}

@@ -29,7 +29,7 @@
 | 第 3 章 | `epoll` 如何精准唤醒任务，热连接为何饿死兄弟任务与驱动 | `mio` `EPOLLET`、`ScheduledIo` 32 位位段、`event_interval=61`、`Budget(128)`、`defer` | `tokio-console`、`perf` |
 | 第 4 章 | Tokio、`smol`、`futures-rs`、`mio` 如何选型，与 Go GMP 差在哪 | 工作窃取 vs `current_thread`/no-steal vs 模块化栈、协作让步 vs 信号抢占 | `cargo tree`、压测基线 |
 | 第 5 章 | 生产运行时踩过哪些真实内存与调度故障 | Tokio `RUSTSEC-2026-0384` UAF、`#8065` CPU +8.5%、`#5223` / Pingora、`EPOLLET` 泄漏 | `cargo audit`、Prometheus、ASan |
-| 第 6 章 | 线上异步挂死、唤醒暴涨或 P99 抬升如何排查设门禁 | 12 项量化核查清单、指标阈值与静态门禁 | `cargo audit`、`tokio-console`、`perf` |
+| 第 6 章 | 线上异步挂死、唤醒激增或 P99 抬升如何排查设门禁 | 12 项量化核查清单、指标阈值与静态门禁 | `cargo audit`、`tokio-console`、`perf` |
 
 ---
 

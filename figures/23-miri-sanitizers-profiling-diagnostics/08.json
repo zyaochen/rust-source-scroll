@@ -1,0 +1,49 @@
+{
+  "type": "matrix_diff",
+  "title": "三起真实 RustSec 漏洞对应的静态盲区与动态捕获工具",
+  "subtitle": "安全代码封装内的 unsafe 别名、并发竞态与 32 位对齐假设，靠编译期借用检查无法拦住",
+  "badge": "事故复盘",
+  "width": 1240,
+  "name_col_width": 220,
+  "name_col_title": "公开记录",
+  "columns": ["根因机制", "为何逃过 rustc", "命中工具", "修复方式"],
+  "rows": [
+    {
+      "name": "RUSTSEC-2021-0130",
+      "subtitle": "lru < 0.7.1 (CVE-2021-45720)",
+      "badge": "别名 UAF",
+      "tone": "red",
+      "cells": [
+        "iter / iter_mut 持有内部裸指针同时借出 &K/&V，变更缓存导致悬垂",
+        "unsafe 裸指针切断生命周期跟踪",
+        "Miri (Stacked Borrows) / ASan",
+        "0.7.1 收紧 iter/iter_mut 生命周期签名绑定；0.10.0 改用 NonNull"
+      ]
+    },
+    {
+      "name": "RUSTSEC-2021-0124",
+      "subtitle": "tokio oneshot (CVE-2021-45710)",
+      "badge": "数据竞争",
+      "tone": "amber",
+      "cells": [
+        "close 后并发 send 与接收轮询对槽位非原子读写竞态",
+        "Sync/Send 由手写 unsafe impl 承诺",
+        "Miri (data_race) / TSan / Loom",
+        "tokio 1.8.4 / 1.13.1 补齐原子状态位与 Acquire/Release 同步"
+      ]
+    },
+    {
+      "name": "RUSTSEC-2022-0041",
+      "subtitle": "crossbeam-utils < 0.8.7",
+      "badge": "对齐 UB",
+      "tone": "purple",
+      "cells": [
+        "32 位目标上 u64 对齐可小于 AtomicU64，fetch_* 遗漏对齐校验",
+        "unsafe 指针强转绕过目标 ABI 对齐核查",
+        "Miri (--target 32-bit)",
+        "0.8.7 在 fetch_* 补齐 can_transmute 校验，不满足回退 97 分片 SeqLock"
+      ]
+    }
+  ],
+  "note": "来源：RustSec Advisory Database (RUSTSEC-2021-0130 / 2021-0124 / 2022-0041)。"
+}
